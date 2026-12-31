@@ -1,0 +1,194 @@
+package io.github.soundflag.app;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** Page qui défile : grand titre, cartes arrondies, gros textes et gros boutons. */
+abstract class Ecran extends Activity {
+    LinearLayout page;
+    Memoire memoire;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        memoire = new Memoire(this);
+        ScrollView s = new ScrollView(this);
+        s.setFitsSystemWindows(true);
+        s.setVerticalScrollBarEnabled(false);
+        page = colonne();
+        page.setPadding(dp(16), dp(4), dp(16), dp(20));
+        s.addView(page);
+        setContentView(s);
+    }
+
+    int dp(float n) {
+        return dp(this, n);
+    }
+
+    static int dp(Context c, float n) {
+        return Math.round(n * c.getResources().getDisplayMetrics().density);
+    }
+
+    static GradientDrawable forme(Context c, int couleur, float rayon) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(couleur);
+        g.setCornerRadius(dp(c, rayon));
+        return g;
+    }
+
+    /** Fond arrondi qui réagit au doigt. */
+    Drawable touche(int couleur, float rayon) {
+        return new RippleDrawable(ColorStateList.valueOf(0x33808080), forme(this, couleur, rayon), forme(this, -1, rayon));
+    }
+
+    LinearLayout colonne() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    LinearLayout ligne() {
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        return l;
+    }
+
+    LinearLayout carte() {
+        LinearLayout l = colonne();
+        l.setBackground(forme(this, getColor(R.color.carte), 22));
+        l.setPadding(dp(14), dp(8), dp(14), dp(8));
+        page.addView(l, large(8));
+        return l;
+    }
+
+    /** Toute la largeur, avec un espace au-dessus. */
+    LinearLayout.LayoutParams large(int haut) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(haut);
+        return p;
+    }
+
+    static LinearLayout.LayoutParams reste() {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+    }
+
+    TextView texte(String t, int taille, int couleur, boolean gras) {
+        TextView v = new TextView(this);
+        v.setText(t);
+        v.setTextSize(taille);
+        v.setTextColor(getColor(couleur));
+        if (gras) v.setTypeface(Typeface.create(Typeface.DEFAULT, 700, false));
+        return v;
+    }
+
+    /** Grand titre de la page, avec une flèche ou un bouton à côté. */
+    LinearLayout entete(String t, boolean retour) {
+        LinearLayout l = ligne();
+        l.setMinimumHeight(dp(52));
+        if (retour) {
+            l.addView(rond(R.drawable.ic_retour, "Retour", this::finish));
+            l.addView(new View(this), dp(8), 1);
+        }
+        TextView v = texte(t, 25, R.color.encre, true);
+        v.setAccessibilityHeading(true);
+        l.addView(v, reste());
+        page.addView(l);
+        return l;
+    }
+
+    TextView section(String t) {
+        TextView v = texte(t, 17, R.color.encre, true);
+        v.setAccessibilityHeading(true);
+        v.setPadding(dp(4), dp(18), 0, 0);
+        page.addView(v);
+        return v;
+    }
+
+    ImageView rond(int icone, String description, Runnable action) {
+        ImageView v = new ImageView(this);
+        v.setImageResource(icone);
+        v.setImageTintList(ColorStateList.valueOf(getColor(R.color.encre)));
+        v.setContentDescription(description);
+        v.setBackground(touche(getColor(R.color.carte), 24));
+        v.setPadding(dp(12), dp(12), dp(12), dp(12));
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+        v.setOnClickListener(x -> action.run());
+        return v;
+    }
+
+    /** Icône blanche dans un carré arrondi de la couleur du son. */
+    ImageView pastille(int icone, int couleur) {
+        ImageView v = new ImageView(this);
+        v.setImageResource(icone);
+        v.setBackground(forme(this, couleur, 12));
+        v.setPadding(dp(8), dp(8), dp(8), dp(8));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(36), dp(36));
+        p.setMarginEnd(dp(12));
+        v.setLayoutParams(p);
+        return v;
+    }
+
+    Button pilule(String t, int fond, int encre, int taille, Runnable action) {
+        Button v = new Button(this);
+        v.setText(t);
+        v.setAllCaps(false);
+        v.setTextSize(taille);
+        v.setTypeface(Typeface.create(Typeface.DEFAULT, 600, false));
+        v.setTextColor(getColor(encre));
+        v.setBackground(touche(getColor(fond), 32));
+        v.setStateListAnimator(null);
+        v.setMinWidth(0);
+        v.setMinimumWidth(0);
+        v.setMinHeight(dp(48));
+        v.setPadding(dp(16), 0, dp(16), 0);
+        v.setOnClickListener(x -> action.run());
+        return v;
+    }
+
+    /** Bouton principal, sur toute la largeur. */
+    Button bouton(String t, Runnable action) {
+        Button v = pilule(t, R.color.marque, R.color.surMarque, 17, action);
+        v.setMinHeight(dp(52));
+        page.addView(v, large(10));
+        return v;
+    }
+
+    EditText champ(LinearLayout ou, String nom, String exemple, int genre) {
+        TextView t = texte(nom, 15, R.color.discret, false);
+        t.setPadding(dp(4), dp(6), 0, dp(4));
+        ou.addView(t);
+        EditText v = new EditText(this);
+        v.setId(View.generateViewId());
+        t.setLabelFor(v.getId());
+        v.setHint(exemple);
+        v.setInputType(genre);
+        v.setSingleLine();
+        v.setTextSize(17);
+        v.setTextColor(getColor(R.color.encre));
+        v.setHintTextColor(getColor(R.color.discret));
+        v.setBackground(forme(this, getColor(R.color.creux), 14));
+        v.setPadding(dp(16), 0, dp(16), 0);
+        v.setMinHeight(dp(48));
+        ou.addView(v, large(0));
+        return v;
+    }
+
+    static void montrer(View v, boolean oui) {
+        v.setVisibility(oui ? View.VISIBLE : View.GONE);
+    }
+}

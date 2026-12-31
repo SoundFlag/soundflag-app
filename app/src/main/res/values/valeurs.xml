@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nom">SoundFlag</string>
+    <color name="fond">#F4F4FA</color>
+    <color name="carte">#FFFFFF</color>
+    <color name="creux">#ECECF5</color>
+    <color name="encre">#15151F</color>
+    <color name="discret">#5A5C70</color>
+    <color name="marque">#4338CA</color>
+    <color name="surMarque">#FFFFFF</color>
+    <color name="alerteFond">#FFF1D6</color>
+    <color name="alerteEncre">#6B3F00</color>
+    <color name="danger">#B3261E</color>
+    <bool name="jour">true</bool>
+    <style name="Theme" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/fond</item>
+        <item name="android:statusBarColor">@color/fond</item>
+        <item name="android:navigationBarColor">@color/fond</item>
+        <item name="android:windowLightStatusBar">@bool/jour</item>
+        <item name="android:windowLightNavigationBar">@bool/jour</item>
+        <item name="android:colorAccent">@color/marque</item>
+    </style>
+</resources>

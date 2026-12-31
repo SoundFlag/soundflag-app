@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fond">#0E0F15</color>
+    <color name="carte">#1B1D27</color>
+    <color name="creux">#2A2D3A</color>
+    <color name="encre">#F2F2F8</color>
+    <color name="discret">#A9ACBF</color>
+    <color name="marque">#B4B0FF</color>
+    <color name="surMarque">#17134A</color>
+    <color name="alerteFond">#3A2A0C</color>
+    <color name="alerteEncre">#FFD792</color>
+    <color name="danger">#FFB4AB</color>
+    <bool name="jour">false</bool>
+</resources>

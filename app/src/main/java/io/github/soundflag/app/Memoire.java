@@ -1,0 +1,120 @@
+package io.github.soundflag.app;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONException;
+
+/** Ce que l'appli retient sur le téléphone. */
+final class Memoire {
+    private static final int HISTORIQUE_MAX = 100;
+    static final int NUIT_DEBUT = 22 * 60, NUIT_FIN = 7 * 60;
+    private final SharedPreferences p;
+
+    Memoire(Context c) {
+        p = c.getSharedPreferences("alerte", Context.MODE_PRIVATE);
+    }
+
+    String adresse() {
+        return p.getString("adresse", null);
+    }
+
+    String jeton() {
+        return p.getString("jeton", null);
+    }
+
+    /** Nouveau serveur : on repart de zéro, les réglages restent. */
+    void relier(String adresse, String jeton) {
+        p.edit().putString("adresse", adresse).putString("jeton", jeton)
+                .remove("depuis").remove("historique").remove("actives").commit();
+    }
+
+    void oublier() {
+        relier(null, null);
+    }
+
+    /** Numéro du dernier message reçu, -1 si aucun. */
+    long depuis() {
+        return p.getLong("depuis", -1);
+    }
+
+    void depuis(long numero) {
+        p.edit().putLong("depuis", numero).apply();
+    }
+
+    Son.Mode mode(Son s) {
+        try {
+            return Son.Mode.valueOf(p.getString("mode-" + s.cle(), s.defaut.name()));
+        } catch (IllegalArgumentException e) {
+            return s.defaut;
+        }
+    }
+
+    void mode(Son s, Son.Mode m) {
+        p.edit().putString("mode-" + s.cle(), m.name()).apply();
+    }
+
+    /** Heures de nuit, en minutes depuis minuit. */
+    int lireMinute(String nom, int defaut) {
+        return p.getInt(nom, defaut);
+    }
+
+    void minute(String nom, int valeur) {
+        p.edit().putInt(nom, valeur).apply();
+    }
+
+    boolean nuit() {
+        Calendar c = Calendar.getInstance();
+        return lireOption("nuit", false) && Son.dansLaNuit(c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE), lireMinute("nuit-debut", NUIT_DEBUT), lireMinute("nuit-fin", NUIT_FIN));
+    }
+
+    boolean lireOption(String nom, boolean defaut) {
+        return p.getBoolean(nom, defaut);
+    }
+
+    void option(String nom, boolean valeur) {
+        p.edit().putBoolean(nom, valeur).apply();
+    }
+
+    List<Message> historique() {
+        return lire("historique");
+    }
+
+    /** Alertes pas encore vues : gardées pour reprendre si le téléphone redémarre. */
+    List<Message> actives() {
+        return lire("actives");
+    }
+
+    void actives(List<Message> l) {
+        ecrire("actives", l);
+    }
+
+    /** false si ce message a déjà été reçu. */
+    boolean ajouter(Message m) {
+        List<Message> l = historique();
+        for (Message ancien : l) if (ancien.id == m.id) return false;
+        l.add(0, m);
+        ecrire("historique", l.subList(0, Math.min(l.size(), HISTORIQUE_MAX)));
+        return true;
+    }
+
+    private List<Message> lire(String nom) {
+        List<Message> l = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(p.getString(nom, "[]"));
+            for (int i = 0; i < a.length(); i++) l.add(Message.lire(a.getString(i)));
+        } catch (JSONException e) {
+            l.clear();
+        }
+        return l;
+    }
+
+    private void ecrire(String nom, List<Message> l) {
+        JSONArray a = new JSONArray();
+        for (Message m : l) a.put(m.toString());
+        p.edit().putString(nom, a.toString()).commit(); // écrit tout de suite : une alerte ne doit pas se perdre
+    }
+}

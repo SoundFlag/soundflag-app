@@ -1,0 +1,43 @@
+plugins { id 'com.android.application' }
+
+// Clé de signature hors du dépôt : fichier donné par la variable SOUNDFLAG_SIGNATURE (magasin, passe, alias).
+def signature = new Properties()
+def fichierSignature = System.getenv('SOUNDFLAG_SIGNATURE')
+if (fichierSignature) new File(fichierSignature).withInputStream { signature.load(it) }
+
+android {
+    namespace 'io.github.soundflag.app'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'io.github.soundflag.app'
+        minSdk 29
+        targetSdk 34
+        versionCode 5
+        versionName '0.5'
+    }
+    signingConfigs {
+        if (fichierSignature) publication {
+            storeFile new File(signature.magasin)
+            storePassword signature.passe
+            keyAlias signature.alias
+            keyPassword signature.passe
+        }
+    }
+    buildTypes {
+        release { if (fichierSignature) signingConfig signingConfigs.publication }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    // Hors Play Store : la règle sur le targetSdk du Play Store ne s'applique pas.
+    testOptions { unitTests { includeAndroidResources = true } }
+    lint { disable 'ExpiredTargetSdkVersion', 'OldTargetApi' }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}
