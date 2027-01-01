@@ -1,5 +1,6 @@
 package io.github.soundflag.app;
 
+import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -29,7 +30,7 @@ public class MaisonActivity extends Ecran {
         super.onCreate(b);
         Serveur.reseaux = getSystemService(ConnectivityManager.class);
         entete("Ajouter un boîtier", true);
-        page.addView(texte("Branche le boîtier. Ce téléphone doit être sur le même Wi-Fi que lui.", 17, R.color.encre, false));
+        page.addView(texte("Ce téléphone cherche les boîtiers déjà sur ton Wi-Fi.", 17, R.color.encre, false));
         LinearLayout c = carte();
         nom = champ(c, "Nom de ce téléphone", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         if (b == null) nom.setText(Build.MODEL);
@@ -38,6 +39,13 @@ public class MaisonActivity extends Ecran {
         liste = colonne();
         page.addView(liste);
         page.addView(pilule("Chercher encore", R.color.carte, R.color.encre, 17, this::chercher), large(10));
+        section("Boîtier tout neuf ?");
+        c = carte();
+        c.addView(note("Il n'est pas encore sur ton Wi-Fi. Ce téléphone va l'y mettre."));
+        c.addView(pilule("Mettre en route", R.color.marque, R.color.surMarque, 17, () -> {
+            startActivity(new Intent(this, MiseEnRouteActivity.class));
+            finish();
+        }), large(8));
         section("Il n'apparaît pas ?");
         c = carte();
         c.addView(note("Évite le Wi-Fi « invité » de la box : il sépare les appareils. Tu peux aussi taper l'adresse du boîtier."));

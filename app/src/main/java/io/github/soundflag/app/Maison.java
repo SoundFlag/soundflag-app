@@ -45,6 +45,11 @@ final class Maison {
     private static final Map<String, String> HOTES = new ConcurrentHashMap<>(), SESSIONS = new ConcurrentHashMap<>();
     private static final SecureRandom HASARD = new SecureRandom();
 
+    /** Adresse du boîtier sur son propre Wi-Fi, pendant la mise en route. Modifiée par les essais. */
+    static String portail = "http://10.42.0.1:8080";
+    /** Ce Wi-Fi-là, tant que l'écran de mise en route le tient ouvert. */
+    static volatile Network reseauPortail;
+
     private Maison() {}
 
     static boolean est(String adresse) {
@@ -80,7 +85,7 @@ final class Maison {
     private static HttpURLConnection ouvrir(String hote, String chemin, int silence) throws IOException {
         if (hote == null) throw new IOException("Boîtier pas encore trouvé");
         URL u = new URL(hote + chemin);
-        Network n = u.getHost().startsWith("127.") ? null : wifi();
+        Network p = reseauPortail, n = p != null && hote.equals(portail) ? p : u.getHost().startsWith("127.") ? null : wifi();
         HttpURLConnection c = (HttpURLConnection) (n == null ? u.openConnection() : n.openConnection(u));
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(5000);

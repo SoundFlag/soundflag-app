@@ -32,6 +32,7 @@ public class MaisonTest {
     private final Memoire m = new Memoire(c);
     private Process boitier;
     private int port;
+    private boolean wifi;
     private File base;
 
     @Before
@@ -46,7 +47,7 @@ public class MaisonTest {
     private void lancer(String d) throws Exception {
         try (java.net.ServerSocket s = new java.net.ServerSocket(0)) { port = s.getLocalPort(); }
         ProcessBuilder p = new ProcessBuilder("node", "--no-warnings", "serveur.mjs").directory(new File(d, "serveur")).redirectErrorStream(true).redirectOutput(new File(base.getPath() + ".log"));
-        p.environment().putAll(java.util.Map.of("MAISON", "1", "PORT", "" + port, "FICHIER", base.getPath()));
+        p.environment().putAll(java.util.Map.of("MAISON", "1", "PORT", "" + port, "FICHIER", base.getPath(), "WIFI", wifi ? "1" : "", "NMCLI", new File(d, "serveur/faux-nmcli.mjs").getPath(), "FAUX_NMCLI", base.getPath() + ".nm"));
         boitier = p.start();
         attendre(() -> { try { return Maison.saluer(hote()) != null; } catch (java.io.IOException e) { return false; } });
     }
@@ -54,7 +55,7 @@ public class MaisonTest {
     @After
     public void arreter() throws Exception {
         if (boitier != null) { boitier.destroy(); boitier.waitFor(); }
-        for (String s : new String[] {"", "-wal", "-shm", ".log"}) if (base != null) new File(base.getPath() + s).delete();
+        for (String s : new String[] {"", "-wal", "-shm", ".log", ".nm"}) if (base != null) new File(base.getPath() + s).delete();
     }
 
     private String hote() { return "http://127.0.0.1:" + port; }
@@ -152,6 +153,59 @@ public class MaisonTest {
         attendre(() -> EcouteService.BIEN.equals(EcouteService.etat));
         attendre(() -> hote().equals(c.getSharedPreferences("alerte", 0).getString("hote", null)));
         service.destroy();
+    }
+
+    /** Boîtier neuf : Wi-Fi du boîtier, mauvais mot de passe, puis le bon. Seule la connexion d'Android au Wi-Fi est sautée. */
+    @Test(timeout = 90000)
+    public void miseEnRoute() throws Exception {
+        boitier.destroy();
+        boitier.waitFor();
+        wifi = true;
+        lancer(System.getenv("SOUNDFLAG_BOITIER"));
+        Maison.portail = hote();
+        MiseEnRouteActivity a = Robolectric.buildActivity(MiseEnRouteActivity.class).setup().get();
+        toucher(a, "Trouver le boîtier");
+        assertTrue(textes(a), textes(a).contains("Recherche du boîtier"));
+        attendre(() -> new File(base.getPath() + ".nm").exists() && lire().contains("\"actif\":\"soundflag-ici\""));
+        a.connecte();
+        attendre(() -> textes(a).contains("Maison:Léa"));
+        assertFalse("pas pris en charge", textes(a).contains("Bureau"));
+        assertTrue(m.maison() && m.jeton() != null);
+        toucher(a, "Maison:Léa");
+        EditText p = champ(a);
+        toucher(a, "Relier le boîtier");
+        assertNotNull(p.getError());
+        p.setText("mauvais mot");
+        toucher(a, "Relier le boîtier");
+        attendre(() -> textes(a).contains("Le boîtier rejoint"));
+        attendre(() -> lire().contains("connection delete soundflag-essai") && lire().contains("\"actif\":\"soundflag-ici\"") && lire().split("connection up soundflag-ici").length == 3);
+        a.connecte(); // « Recommencer »
+        attendre(() -> textes(a).contains("Mot de passe refusé."));
+        toucher(a, "Maison:Léa");
+        champ(a).setText("bon mot de passe");
+        toucher(a, "Relier le boîtier");
+        attendre(() -> lire().contains("\"actif\":\"soundflag-maison\""));
+        Maison.portail = "http://10.42.0.1:8080";
+        a.essayer(hote());
+        attendre(() -> textes(a).contains("C'est prêt"));
+        assertEquals(hote(), c.getSharedPreferences("alerte", 0).getString("hote", null));
+        for (Object v : c.getSharedPreferences("alerte", 0).getAll().values()) assertFalse("mot de passe jamais gardé", v.toString().contains("bon mot"));
+    }
+
+    private String lire() {
+        try {
+            return new String(java.nio.file.Files.readAllBytes(new File(base.getPath() + ".nm").toPath()), "UTF-8");
+        } catch (java.io.IOException e) {
+            return "";
+        }
+    }
+
+    private static EditText champ(Activity a) { return premier(a.getWindow().getDecorView()); }
+
+    private static EditText premier(View v) {
+        if (v instanceof EditText) return (EditText) v;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) { EditText x = premier(((ViewGroup) v).getChildAt(i)); if (x != null) return x; }
+        return null;
     }
 
     private static String trouverNom(Activity a) { return android.os.Build.MODEL; }

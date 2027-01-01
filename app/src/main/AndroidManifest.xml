@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
@@ -32,6 +33,7 @@
 
         <activity android:name=".RelierActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".MaisonActivity" android:exported="false" android:label="Ajouter un boîtier" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".MiseEnRouteActivity" android:exported="false" android:label="Mettre en route" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
         <activity android:name=".GererActivity" android:exported="false" android:label="Gérer la maison" android:parentActivityName=".ReglagesActivity" />
         <activity android:name=".AjouterActivity" android:exported="false" android:label="Ajouter un téléphone" android:parentActivityName=".ReglagesActivity" />
         <activity android:name=".RejoindreActivity" android:exported="true" android:label="Rejoindre un foyer" android:windowSoftInputMode="adjustResize">
