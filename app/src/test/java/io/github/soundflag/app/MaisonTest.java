@@ -370,6 +370,36 @@ public class MaisonTest {
 
     private static final String CODE = "code-du-relais-pour-essais";
 
+    /** Le QR code que le relais dessine dans le terminal, lu comme le ferait l'appareil photo. */
+    @Test(timeout = 60000)
+    public void qrDuRelais() throws Exception {
+        File programme = new File(base.getPath() + ".relais.exe");
+        programme.deleteOnExit();
+        construire(programme, "relais");
+        for (int n : new int[] {1, 10, 20, 35, 50, 63}) for (int k : new int[] {20, 48, 90}) { // de petits et de grands QR codes, jusqu'à la limite
+            String hote = "r".repeat(n) + ".exemple.org", code = CODE.repeat(9).substring(0, k);
+            ProcessBuilder b = new ProcessBuilder(programme.getPath(), "qr");
+            b.environment().putAll(java.util.Map.of("ADRESSE", hote, "ACCES", code));
+            Process x = b.start();
+            java.util.List<String> l = new java.util.ArrayList<>();
+            for (String s : new String(x.getInputStream().readAllBytes(), "UTF-8").split("\n")) if (s.startsWith("\u001b[38")) l.add(s.replaceAll("\u001b\\[[0-9;]*m", ""));
+            int z = 4, cote = l.get(0).length() * z, haut = l.size() * 2 * z;
+            byte[] gris = new byte[cote * haut];
+            for (int y = 0; y < haut; y++) for (int i = 0; i < cote; i++) {
+                char s = l.get(y / z / 2).charAt(i / z);
+                gris[y * cote + i] = (byte) (s == '█' || s == (y / z % 2 == 0 ? '▀' : '▄') ? 20 : 235);
+            }
+            assertEquals("https://" + hote + "/#" + code, ScannerActivity.decoder(gris, cote, cote, haut, new com.google.zxing.qrcode.QRCodeReader()));
+        }
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.CAMERA);
+        ScannerActivity a = Robolectric.buildActivity(ScannerActivity.class, new Intent().putExtra(ScannerActivity.RELAIS, true)).setup().get();
+        a.recu("soundflag://rejoindre?serveur=https%3A%2F%2Fa.test&invitation=" + "a".repeat(32));
+        assertTrue(textes(a).contains("pas le QR code d'un relais") && !a.isFinishing());
+        a.recu("https://relais.exemple.org/#" + CODE);
+        assertTrue(a.isFinishing());
+        assertEquals("https://relais.exemple.org/#" + CODE, shadowOf(a).getResultIntent().getStringExtra(ScannerActivity.RELAIS));
+    }
+
     private void lancerRelais(int p) throws Exception {
         File programme = new File(base.getPath() + ".relais.exe"); // le relais est en Go : GO, ou « go »
         programme.deleteOnExit();

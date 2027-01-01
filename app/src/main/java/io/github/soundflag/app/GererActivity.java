@@ -1,6 +1,7 @@
 package io.github.soundflag.app;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -22,6 +23,7 @@ public class GererActivity extends Ecran {
     private LinearLayout demandes, appareils, dehors, boitier;
     /** Version du boîtier publiée. null : pas encore su. */
     private MajBoitier maj;
+    private static final int RELAIS_NEUF = 1, RELAIS_CHANGE = 2;
     private boolean chercheRatee;
     /** Pendant une mise à jour, le boîtier redémarre : jusqu'à cette heure, son silence est normal. */
     private long patience;
@@ -261,6 +263,11 @@ public class GererActivity extends Ecran {
         EditText l = champ(c, "Lien du relais", "https://…/#…", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         l.setText(lien);
         c.addView(note("Il est donné par la personne qui tient le relais. Ce lien est secret."));
+        AlertDialog[] ouvert = new AlertDialog[1];
+        c.addView(pilule("Scanner son QR code", R.color.creux, R.color.encre, 17, () -> {
+            ouvert[0].dismiss();
+            startActivityForResult(new Intent(this, ScannerActivity.class).putExtra(ScannerActivity.RELAIS, true), deja ? RELAIS_CHANGE : RELAIS_NEUF);
+        }), large(10));
         AlertDialog.Builder d = new AlertDialog.Builder(this).setView(c).setNegativeButton("Annuler", null).setPositiveButton("Enregistrer", (a, i) -> {
             lien = l.getText().toString().trim();
             if (!lien.isEmpty()) regler(lien);
@@ -268,7 +275,16 @@ public class GererActivity extends Ecran {
         if (deja) d.setNeutralButton("Enlever", (a, i) -> new AlertDialog.Builder(this)
                 .setMessage("Enlever le relais ? Hors de la maison, plus aucune alerte n'arrivera.").setNegativeButton("Annuler", null)
                 .setPositiveButton("Enlever", (a2, i2) -> regler("")).show());
-        d.show();
+        ouvert[0] = d.show();
+    }
+
+    /** Le lien lu est montré : rien ne change avant « Enregistrer ». */
+    @Override
+    protected void onActivityResult(int n, int r, Intent i) {
+        super.onActivityResult(n, r, i);
+        if (r != RESULT_OK || i == null || n != RELAIS_NEUF && n != RELAIS_CHANGE) return;
+        lien = i.getStringExtra(ScannerActivity.RELAIS);
+        modifierRelais(n == RELAIS_CHANGE);
     }
 
     private void regler(String lien) {

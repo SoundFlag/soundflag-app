@@ -37,8 +37,9 @@ import com.google.zxing.qrcode.QRCodeReader;
 import java.nio.ByteBuffer;
 import java.util.List;
 
-/** Lit le QR code d'un téléphone déjà relié. Les images sont lues sur place et aussitôt oubliées. */
+/** Lit le QR code d'un téléphone déjà relié, ou celui d'un relais (RELAIS), rendu à l'écran qui l'a demandé. Les images sont lues sur place et aussitôt oubliées. */
 public class ScannerActivity extends Ecran implements TextureView.SurfaceTextureListener {
+    static final String RELAIS = "relais";
     private static final int CAMERA = 2;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Object verrou = new Object();
@@ -51,14 +52,15 @@ public class ScannerActivity extends Ecran implements TextureView.SurfaceTexture
     private Surface ecran;
     private Size taille;
     private int angle;
-    private boolean visible, demande;
+    private boolean visible, demande, relais;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         demande = b != null;
+        relais = getIntent().getBooleanExtra(RELAIS, false);
         entete("Scanner un QR code", true);
-        page.addView(texte("Sur un téléphone déjà relié : Réglages, «\u00a0Ajouter un téléphone\u00a0».", 17, R.color.encre, false));
+        page.addView(texte(relais ? "Sur le serveur du relais, affiche son QR code : docker compose exec relais /relais qr" : "Sur un téléphone déjà relié : Réglages, «\u00a0Ajouter un téléphone\u00a0».", 17, R.color.encre, false));
         LinearLayout c = carte();
         c.setPadding(0, 0, 0, 0);
         c.setClipToOutline(true);
@@ -278,6 +280,16 @@ public class ScannerActivity extends Ecran implements TextureView.SurfaceTexture
 
     void recu(String t) {
         if (!visible) return;
+        if (relais) {
+            if (!t.trim().matches("https?://[^/?#@\\s]+/?#[\\w-]{20,100}")) {
+                etat.setText("Ce n'est pas le QR code d'un relais.");
+                return;
+            }
+            visible = false;
+            setResult(RESULT_OK, new Intent().putExtra(RELAIS, t.trim()));
+            finish();
+            return;
+        }
         Uri u = lien(t);
         if (u == null) {
             etat.setText("Ce n'est pas un QR code SoundFlag.");
