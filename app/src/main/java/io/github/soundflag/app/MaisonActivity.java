@@ -2,7 +2,6 @@ package io.github.soundflag.app;
 
 import android.content.Intent;
 import android.net.ConnectivityManager;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -40,7 +39,7 @@ public class MaisonActivity extends Ecran {
         section("Boîtier déjà sur ton Wi-Fi ?");
         c = carte();
         nom = champ(c, "Nom de ce téléphone", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        if (b == null) nom.setText(Build.MODEL);
+        if (b == null) nom.setText(memoire.nom());
         etat = texte("", 16, R.color.discret, true);
         page.addView(etat, large(12));
         liste = colonne();
@@ -119,7 +118,7 @@ public class MaisonActivity extends Ecran {
         c.addView(texte(Maison.nom(t.adresse), 19, R.color.encre, true));
         if (t.adresse.equals(memoire.adresse())) c.addView(note("Ce téléphone est déjà relié à ce boîtier."));
         else if (t.etat.equals("neuf")) {
-            c.addView(note(memoire.jeton() == null ? "Il est neuf : ce téléphone le gérera." : "Il est neuf. Il remplacera le serveur ou le boîtier actuel de ce téléphone."));
+            c.addView(note(memoire.jeton() == null ? "Il est neuf : ce téléphone le gérera." : "Il est neuf. Il remplacera le serveur ou le boîtier actuel de ce téléphone. Tes réglages restent."));
             c.addView(pilule("Relier ce boîtier", R.color.marque, R.color.surMarque, 17, () -> relier(t)), large(10));
         } else if (t.etat.equals("attente")) c.addView(note("Débranche-le, rebranche-le, puis touche «\u00a0Chercher encore\u00a0»."));
         else {
@@ -133,6 +132,7 @@ public class MaisonActivity extends Ecran {
         occupe = true;
         etat.setText("Connexion…");
         String n = nom.getText().toString().trim();
+        memoire.texte("nom-ici", n);
         new Thread(() -> {
             String erreur = null;
             try {

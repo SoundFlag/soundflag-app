@@ -564,7 +564,7 @@ public class EcouteService extends Service {
     /** Notre alerte revient du serveur avec son numéro : elle a déjà sonné ici. */
     private void confirmer(Message m) {
         Message locale = null;
-        for (Message a : memoire.historique()) if (a.id < 0 && a.son == m.son && !a.essai && Math.abs(a.heure - m.heure) < 600) locale = a; // la plus ancienne
+        for (Message a : memoire.historique()) if (a.id < 0 && a.id > Memoire.ANCIEN && a.son == m.son && !a.essai && Math.abs(a.heure - m.heure) < 600) locale = a; // la plus ancienne
         if (locale == null) return;
         Message n = locale.numerotee(m.id);
         memoire.remplacer(locale, n);

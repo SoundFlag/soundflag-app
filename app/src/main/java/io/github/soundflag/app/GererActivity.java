@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -18,7 +19,11 @@ import org.json.JSONObject;
 public class GererActivity extends Ecran {
     private static final long RYTHME = 3000;
     private final Handler h = new Handler(Looper.getMainLooper());
-    private LinearLayout demandes, appareils, dehors;
+    private LinearLayout demandes, appareils, dehors, boitier;
+    private MajBoitier maj;
+    /** Pendant une mise à jour, le boîtier redémarre : jusqu'à cette heure, son silence est normal. */
+    private long patience;
+    private String envoi;
     private TextView etat;
     private String affiche = "", lien = "";
     private boolean visible, droits;
@@ -35,6 +40,9 @@ public class GererActivity extends Ecran {
         appareils = carte();
         dehors = colonne();
         page.addView(dehors);
+        boitier = colonne();
+        page.addView(boitier);
+        maj = MajBoitier.livree(this);
     }
 
     @Override
@@ -85,8 +93,9 @@ public class GererActivity extends Ecran {
                 } catch (JSONException e) {
                     etat.setText("Réponse illisible.");
                 }
+                boolean attend = o == null && SystemClock.elapsedRealtime() < patience;
                 montrer(etat, p != null);
-                if (p != null) etat.setText(p);
+                if (p != null) etat.setText(attend ? "Le boîtier redémarre… Ne le débranche pas." : p);
                 h.postDelayed(() -> demander("GET", "/api/maison", null), p != null && o != null ? 2 * RYTHME : RYTHME); // le temps de lire
             });
         }).start();
@@ -103,7 +112,7 @@ public class GererActivity extends Ecran {
     private void montrer(JSONObject o) throws JSONException {
         JSONArray l = o.getJSONArray("appareils"), d = o.getJSONArray("demandes");
         long moi = o.getLong("moi");
-        StringBuilder cle = new StringBuilder(d.toString()).append(o.opt("relais"));
+        StringBuilder cle = new StringBuilder(d.toString()).append(o.opt("relais")).append(o.opt("boitier")).append(envoi);
         for (int i = 0; i < l.length(); i++) cle.append(l.getJSONObject(i).getString("nom")).append(l.getJSONObject(i).getLong("id")).append(etatDe(l.getJSONObject(i), moi)).append('\n');
         if (cle.toString().equals(affiche)) return; // ne pas bouger sous le doigt
         affiche = cle.toString();
@@ -141,6 +150,68 @@ public class GererActivity extends Ecran {
         }
         dehors.removeAllViews();
         if (o.has("relais")) montrerRelais(o.optJSONObject("relais")); // absent : boîtier d'avant les relais
+        boitier.removeAllViews();
+        montrerBoitier(o.optJSONObject("boitier"));
+    }
+
+    /** b : null pour un boîtier d'avant les mises à jour par l'appli. */
+    private void montrerBoitier(JSONObject b) {
+        boolean sait = b != null && !b.isNull("maj") && !b.isNull("version");
+        if (b == null && maj == null || b != null && b.isNull("version")) return;
+        JSONObject e = sait ? b.optJSONObject("maj").optJSONObject("etat") : null;
+        String version = sait ? b.optString("version") : "", etape = e == null ? "" : e.optString("etape");
+        boolean neuve = sait && maj != null && MiseAJour.plusRecente(maj.version, version), encours = etape.equals("essai");
+        TextView t = texte("Programme du boîtier", 16, R.color.encre, true);
+        t.setPadding(dp(4), dp(18), 0, dp(6));
+        boitier.addView(t);
+        LinearLayout c = colonne();
+        c.setBackground(forme(this, getColor(R.color.carte), 22));
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        boitier.addView(c, large(0));
+        if (!sait) {
+            c.addView(note("Ce boîtier ne sait pas se mettre à jour par l'appli. Il faut lui copier une carte plus récente, une dernière fois."));
+            return;
+        }
+        c.addView(texte(encours || envoi != null ? "Mise à jour en cours…" : neuve ? "Mise à jour " + maj.version + " prête" : "À jour", 17, R.color.encre, true));
+        if (encours || envoi != null) {
+            c.addView(note(envoi != null ? envoi : "Le boîtier vérifie que tout marche. Ne le débranche pas."));
+            return;
+        }
+        if (etape.equals("rate")) c.addView(note("⚠️ La dernière mise à jour n'a pas marché. Le boîtier a remis tout seul la version d'avant."));
+        else if (etape.equals("refus")) c.addView(note("⚠️ " + e.optString("raison")));
+        c.addView(note("Version " + version));
+        if (neuve) c.addView(pilule("Mettre à jour le boîtier", R.color.marque, R.color.surMarque, 17, this::confirmerMaj), large(10));
+    }
+
+    private void confirmerMaj() {
+        new AlertDialog.Builder(this).setTitle("Mettre à jour le boîtier ?")
+                .setMessage("Pendant quelques minutes, il ne préviendra plus les téléphones. Ne le débranche pas.\n\nLe Wi-Fi, les téléphones et les réglages restent. Si ça ne marche pas, il remet la version d'avant.")
+                .setNegativeButton("Plus tard", null).setPositiveButton("Mettre à jour", (d, i) -> envoyerMaj()).show();
+    }
+
+    private void envoyerMaj() {
+        if (envoi != null) return;
+        String a = memoire.adresse(), j = memoire.jeton();
+        envoi = "Envoi au boîtier… Reste sur cette page.";
+        demander("GET", "/api/maison", null);
+        new Thread(() -> {
+            String erreur = null;
+            try {
+                maj.envoyer(a, j);
+            } catch (Serveur.Refus e) {
+                erreur = e.getMessage();
+            } catch (IOException | RuntimeException e) {
+                erreur = "L'envoi s'est coupé. Rien n'a changé, recommence.";
+            }
+            String p = erreur;
+            runOnUiThread(() -> { // pas « h » : il est vidé à chaque demande
+                envoi = null;
+                if (isDestroyed()) return;
+                if (p == null) patience = SystemClock.elapsedRealtime() + 5 * 60_000;
+                else new AlertDialog.Builder(this).setMessage(p).setPositiveButton("D'accord", null).show();
+                if (visible) demander("GET", "/api/maison", null);
+            });
+        }).start();
     }
 
     /** r : null sans relais. */

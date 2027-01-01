@@ -1,7 +1,6 @@
 package io.github.soundflag.app;
 
 import android.content.Intent;
-import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.widget.Button;
@@ -30,7 +29,7 @@ public class RelierActivity extends Ecran {
         code = champ(c, "Code", "ABCD-EFGH",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         nom = champ(c, "Nom de ce téléphone", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        if (b == null) nom.setText(Build.MODEL);
+        if (b == null) nom.setText(memoire.nom());
         probleme = texte("", 17, R.color.danger, true);
         probleme.setPadding(dp(4), dp(12), 0, 0);
         page.addView(probleme);
@@ -44,6 +43,7 @@ public class RelierActivity extends Ecran {
             adresse.setError("Adresse incorrecte. Elle commence par https://");
             return;
         }
+        memoire.texte("nom-ici", n);
         JSONObject corps;
         try {
             corps = new JSONObject().put("genre", "telephone").put("code", code.getText().toString()).put("nom", n.isEmpty() ? "Téléphone" : n);

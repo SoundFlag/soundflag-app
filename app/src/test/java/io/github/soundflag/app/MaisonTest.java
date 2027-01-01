@@ -33,6 +33,7 @@ public class MaisonTest {
     private Process boitier, relais;
     private int port;
     private boolean wifi;
+    private java.util.Map<String, String> plus = java.util.Map.of();
     private File base;
 
     @Before
@@ -48,6 +49,7 @@ public class MaisonTest {
         try (java.net.ServerSocket s = new java.net.ServerSocket(0)) { port = s.getLocalPort(); }
         ProcessBuilder p = new ProcessBuilder("node", "--no-warnings", "serveur.mjs").directory(new File(d, "serveur")).redirectErrorStream(true).redirectOutput(new File(base.getPath() + ".log"));
         p.environment().putAll(java.util.Map.of("MAISON", "1", "PORT", "" + port, "FICHIER", base.getPath(), "WIFI", wifi ? "1" : "", "NMCLI", new File(d, "serveur/faux-nmcli.mjs").getPath(), "FAUX_NMCLI", base.getPath() + ".nm"));
+        p.environment().putAll(plus);
         boitier = p.start();
         attendre(() -> { try { return Maison.saluer(hote()) != null; } catch (java.io.IOException e) { return false; } });
     }
@@ -58,6 +60,8 @@ public class MaisonTest {
         if (boitier != null) { boitier.destroy(); boitier.waitFor(); }
         for (String s : new String[] {"", "-wal", "-shm", ".log", ".nm", ".relais"}) if (base != null) new File(base.getPath() + s).delete();
     }
+
+    private static void ecrire(File f, String t) throws java.io.IOException { java.nio.file.Files.write(f.toPath(), t.getBytes("UTF-8")); }
 
     private String hote() { return "http://127.0.0.1:" + port; }
 
@@ -175,6 +179,48 @@ public class MaisonTest {
         attendre(() -> EcouteService.BIEN.equals(EcouteService.etat));
         attendre(() -> hote().equals(c.getSharedPreferences("alerte", 0).getString("hote", null)));
         service.destroy();
+    }
+
+    /** Le paquet traverse pour de vrai, chiffré, par morceaux. Signé par personne : le boîtier le refuse et l'appli le dit. */
+    @Test(timeout = 90000)
+    public void mettreAJourLeBoitier() throws Exception {
+        boitier.destroy();
+        boitier.waitFor();
+        File d = java.nio.file.Files.createTempDirectory("sf").toFile(), v = new File(d, "versions/0.3"), etat = new File(d, "etat.json");
+        try {
+            java.nio.file.Path de = new File(System.getenv("SOUNDFLAG_BOITIER"), "serveur").toPath();
+            new File(v, "serveur").mkdirs();
+            for (File f : de.toFile().listFiles()) if (f.isFile()) java.nio.file.Files.copy(f.toPath(), new File(v, "serveur/" + f.getName()).toPath());
+            ecrire(new File(v, "version"), "0.3\n");
+            ecrire(new File(d, "socle"), "1\n");
+            plus = java.util.Map.of("MAJ", new File(d, "maj").getPath(), "MAJ_ETAT", etat.getPath());
+            lancer(v.getPath());
+            relier();
+            byte[] hasard = new byte[30_000];
+            new java.util.Random(1).nextBytes(hasard);
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            o.write(new byte[64]);
+            try (java.util.zip.GZIPOutputStream z = new java.util.zip.GZIPOutputStream(o)) { z.write(new JSONObject().put("version", "0.4").put("x", java.util.Base64.getEncoder().encodeToString(hasard)).toString().getBytes("UTF-8")); }
+            MajBoitier.essai = o.toByteArray();
+            ActivityController<GererActivity> g = Robolectric.buildActivity(GererActivity.class).setup();
+            attendre(() -> textes(g.get()).contains("Mise à jour 0.4 prête") && textes(g.get()).contains("Version 0.3"));
+            toucher(g.get(), "Mettre à jour le boîtier");
+            android.app.Dialog avant = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            confirmer("Mettre à jour");
+            attendre(() -> org.robolectric.shadows.ShadowDialog.getLatestDialog() != avant);
+            assertTrue(textes(org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView()).contains("pas authentique"));
+            assertFalse(new File(d, "maj/paquet").exists());
+            ecrire(etat, "{\"etape\":\"essai\",\"version\":\"0.4\"}");
+            attendre(() -> textes(g.get()).contains("Mise à jour en cours"));
+            ecrire(etat, "{\"etape\":\"rate\",\"version\":\"0.4\"}");
+            attendre(() -> textes(g.get()).contains("remis tout seul la version d'avant"));
+            g.stop();
+        } finally {
+            MajBoitier.essai = null;
+            boitier.destroy();
+            boitier.waitFor();
+            try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.walk(d.toPath())) { s.sorted(java.util.Comparator.reverseOrder()).forEach(x -> x.toFile().delete()); }
+        }
     }
 
     /** Boîtier neuf : Wi-Fi du boîtier, mauvais mot de passe, puis le bon. Seule la connexion d'Android au Wi-Fi est sautée. */

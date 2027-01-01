@@ -3,7 +3,6 @@ package io.github.soundflag.app;
 import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -54,8 +53,8 @@ public class RejoindreActivity extends Ecran {
         c.addView(note(maison ? "Boîtier de la maison" : "Serveur"));
         c.addView(texte(maison ? Maison.nom(adresse) : adresse, 17, R.color.encre, true));
         nom = champ(c, "Nom de ce téléphone", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        if (b == null) nom.setText(Build.MODEL);
-        etat = texte(memoire.jeton() == null ? maison ? "Ce téléphone doit être sur le Wi-Fi de la maison." : "Continue seulement si tu connais ce serveur." : maison ? "Ce téléphone est déjà relié. Ce boîtier remplacera la liaison actuelle." : "Ce téléphone est déjà relié à un serveur. Le nouveau le remplacera.", 16, R.color.discret, false);
+        if (b == null) nom.setText(memoire.nom());
+        etat = texte(memoire.jeton() == null ? maison ? "Ce téléphone doit être sur le Wi-Fi de la maison." : "Continue seulement si tu connais ce serveur." : maison ? "Ce téléphone est déjà relié. Ce boîtier remplacera l'ancien. Tes réglages restent." : "Ce téléphone est déjà relié à un serveur. Le nouveau le remplacera. Tes réglages restent.", 16, R.color.discret, false);
         page.addView(etat, large(12));
         demander = bouton("Demander à rejoindre", this::demander);
         if (b != null) jeton = b.getString("jeton");
@@ -83,6 +82,7 @@ public class RejoindreActivity extends Ecran {
 
     private void demander() {
         String n = nom.getText().toString().trim();
+        memoire.texte("nom-ici", n);
         demander.setEnabled(false);
         etat.setText("Connexion…");
         new Thread(() -> {

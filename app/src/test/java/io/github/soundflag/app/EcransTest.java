@@ -24,6 +24,33 @@ import org.robolectric.shadows.ShadowMediaPlayer;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = {29, 34})
 public class EcransTest {
+    @Test
+    public void changerDeBoitierSansPerdreSesReglages() throws Exception {
+        Memoire m = new Memoire(RuntimeEnvironment.getApplication());
+        m.relier("maison://0123456789abcdef", "a");
+        m.texte("nom-ici", "Léa");
+        m.mode(Son.CHIEN, Son.Mode.RIEN);
+        m.option("sonne-sonnette", false);
+        m.boitiers(new org.json.JSONArray("[{\"id\":3,\"nom\":\"Garage\"},{\"id\":4,\"nom\":\"Salon\"}]"));
+        m.option("suit-3", false);
+        m.ajouter(Message.lire("{\"id\":7,\"heure\":100,\"type\":\"alerte\",\"cle\":\"chien\",\"titre\":\"Chien\"}"));
+        m.relier("maison://fedcba9876543210", "b");
+        assertEquals(Son.Mode.RIEN, m.mode(Son.CHIEN));
+        assertFalse(m.sonne(Son.SONNETTE));
+        assertEquals("Léa", m.nom());
+        assertEquals("les derniers sons restent", 1, m.historique().size());
+        assertTrue("le même numéro, avec le nouveau boîtier, est un autre son", m.ajouter(Message.lire("{\"id\":7,\"heure\":200,\"type\":\"alerte\",\"cle\":\"chien\",\"titre\":\"Chien\"}")));
+        assertTrue("le numéro 3 est peut-être un autre appareil", m.suit(3));
+        m.boitiers(new org.json.JSONArray("[{\"id\":3,\"nom\":\"Salon\"},{\"id\":9,\"nom\":\"Garage\"}]"));
+        assertTrue(m.suit(3));
+        assertFalse("retrouvé par son nom", m.suit(9));
+        m.option("suit-9", true);
+        m.boitiers(m.boitiers());
+        assertTrue("remis par la personne : ça reste", m.suit(9));
+        m.relier("maison://0123456789abcdef", "c");
+        assertEquals("numéros tous différents", 2, m.historique().stream().map(x -> x.id).distinct().count());
+    }
+
     private final Context c = RuntimeEnvironment.getApplication();
 
     private static String textes(View v) {

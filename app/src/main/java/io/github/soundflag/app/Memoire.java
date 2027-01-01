@@ -11,6 +11,8 @@ import org.json.JSONException;
 /** Ce que l'appli retient sur le téléphone. */
 final class Memoire {
     private static final int HISTORIQUE_MAX = 100;
+    /** Sous ce numéro : sons entendus avec un ancien boîtier. Ils ne se mélangent pas à ceux du nouveau. */
+    static final long ANCIEN = -1_000_000_000_000_000L;
     static final int NUIT_DEBUT = 22 * 60, NUIT_FIN = 7 * 60;
     private final SharedPreferences p;
 
@@ -54,12 +56,34 @@ final class Memoire {
         return p.getString("jeton", null);
     }
 
-    /** Nouveau serveur : on repart de zéro, les réglages restent. */
+    /** Nouveau boîtier ou serveur : les réglages, le nom du téléphone et les derniers sons restent. */
     void relier(String adresse, String jeton) {
+        garder();
         if (Maison.est(adresse())) Maison.relais(adresse(), null);
         p.edit().putString("adresse", adresse).putString("jeton", jeton)
-                .remove("depuis").remove("historique").remove("actives").remove("boitiers").remove("annonce").remove("lieu").remove("ou").remove("dehors").remove("gerant").remove("hote").remove("relais-hote").commit();
+                .remove("depuis").remove("actives").remove("boitiers").remove("annonce").remove("lieu").remove("ou").remove("dehors").remove("gerant").remove("hote").remove("relais-hote").commit();
         if (Maison.est(adresse)) retenirHote();
+    }
+
+    /** Les numéros d'appareils et de sons n'ont de sens que pour un boîtier. Un appareil ignoré l'est par son nom jusqu'à ce qu'on le retrouve. */
+    private void garder() {
+        java.util.Set<String> ignores = new java.util.HashSet<>(p.getStringSet("ignores", java.util.Collections.emptySet()));
+        JSONArray l = boitiers();
+        for (int i = 0; i < l.length(); i++) if (l.optJSONObject(i) != null && !suit(l.optJSONObject(i).optLong("id"))) ignores.add(l.optJSONObject(i).optString("nom"));
+        SharedPreferences.Editor e = p.edit().putStringSet("ignores", ignores);
+        for (String k : p.getAll().keySet()) if (k.startsWith("suit-")) e.remove(k);
+        e.commit();
+        List<Message> h = historique();
+        long n = ANCIEN;
+        for (Message m : h) n = Math.min(n, m.id);
+        for (int i = 0; i < h.size(); i++) if (h.get(i).id > ANCIEN) h.set(i, h.get(i).numerotee(--n));
+        ecrire("historique", h);
+    }
+
+    /** Nom de ce téléphone, tel qu'il a été donné la dernière fois. */
+    String nom() {
+        String n = lireTexte("nom-ici");
+        return n.isEmpty() ? android.os.Build.MODEL : n;
     }
 
     void oublier() {
@@ -122,7 +146,13 @@ final class Memoire {
     }
 
     void boitiers(JSONArray l) {
-        p.edit().putString("boitiers", l.toString()).apply();
+        SharedPreferences.Editor e = p.edit().putString("boitiers", l.toString());
+        java.util.Set<String> ignores = new java.util.HashSet<>(p.getStringSet("ignores", java.util.Collections.emptySet()));
+        for (int i = 0; i < l.length() && !ignores.isEmpty(); i++) {
+            org.json.JSONObject o = l.optJSONObject(i);
+            if (o != null && !o.optBoolean("moi") && ignores.remove(o.optString("nom"))) e.putBoolean("suit-" + o.optLong("id"), false).putStringSet("ignores", ignores);
+        }
+        e.apply();
     }
 
     /** Numéro du dernier message reçu, -1 si aucun. */

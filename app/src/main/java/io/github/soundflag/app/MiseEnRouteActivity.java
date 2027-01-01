@@ -5,7 +5,6 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.net.wifi.WifiNetworkSpecifier;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -136,7 +135,7 @@ public class MiseEnRouteActivity extends Ecran {
     /** Sur le Wi-Fi du boîtier. */
     void connecte() {
         nouvelle("Connexion au boîtier…", null);
-        String nom = Build.MODEL;
+        String nom = memoire.nom();
         travailler(() -> {
             Maison.Trouve t = Maison.saluer(Maison.portail);
             if (t.adresse.equals(memoire.adresse())) Maison.hote(t.adresse, t.hote);
