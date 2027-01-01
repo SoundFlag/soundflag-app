@@ -14,14 +14,14 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** « Gérer la maison » : accepter, renommer ou retirer des appareils. Réservé au téléphone qui gère. */
+/** « Gérer la maison » : accepter, renommer ou retirer des appareils. Réservé aux téléphones qui gèrent. */
 public class GererActivity extends Ecran {
     private static final long RYTHME = 3000;
     private final Handler h = new Handler(Looper.getMainLooper());
     private LinearLayout demandes, appareils, dehors;
     private TextView etat;
     private String affiche = "", lien = "";
-    private boolean visible;
+    private boolean visible, droits;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -122,6 +122,13 @@ public class GererActivity extends Ecran {
             demandes.addView(c, large(8));
         }
         appareils.removeAllViews();
+        droits = o.optBoolean("droits"); // absent : boîtier d'avant le partage de la gestion
+        int telephones = 0, gerants = 0;
+        for (int i = 0; i < l.length(); i++) if (!"boitier".equals(l.getJSONObject(i).optString("genre"))) {
+            telephones++;
+            gerants += l.getJSONObject(i).optInt("gerant");
+        }
+        if (telephones > 1 && gerants < 2) appareils.addView(note(droits ? "⚠️ Un seul téléphone gère la maison. S'il est perdu, tu seras bloqué : touche « Modifier » sur un autre pour lui donner les droits." : "Un seul téléphone gère la maison. Pour en ajouter un deuxième, il faut une carte de boîtier plus récente."));
         for (int i = 0; i < l.length(); i++) {
             JSONObject x = l.getJSONObject(i);
             LinearLayout r = ligne(), mots = colonne();
@@ -175,7 +182,7 @@ public class GererActivity extends Ecran {
     private static String etatDe(JSONObject x, long moi) {
         boolean boitier = "boitier".equals(x.optString("genre")), ecoute = boitier || x.optInt("ecoute") == 1;
         String e = x.optInt("passif") == 1 ? "Sans micro, relie les téléphones" : !ecoute ? "Reçoit les alertes" : x.isNull("vu") ? "Pas encore démarré" : x.optInt("absent") == 1 ? "⚠️ Ne répond plus" : x.optInt("micro") == 0 ? "⚠️ Micro en panne" : "Écoute";
-        return (x.optLong("id") == moi ? "Ce téléphone · " : boitier ? "Boîtier · " : "") + e;
+        return (x.optLong("id") == moi ? "Ce téléphone · " : boitier ? "Boîtier · " : "") + (x.optInt("gerant") == 1 ? "Gère la maison · " : "") + e;
     }
 
     private void modifier(JSONObject x, boolean moi) {
@@ -194,6 +201,22 @@ public class GererActivity extends Ecran {
         if (!moi && !"boitier".equals(x.optString("genre"))) d.setNeutralButton("Retirer", (a, i) -> new AlertDialog.Builder(this)
                 .setMessage("Retirer « " + x.optString("nom") + " » ? Il ne recevra plus aucune alerte.").setNegativeButton("Annuler", null)
                 .setPositiveButton("Retirer", (a2, i2) -> agir("retirer", id(x))).show());
-        d.show();
+        AlertDialog fenetre = d.create();
+        if (droits && !moi && !"boitier".equals(x.optString("genre"))) {
+            boolean gere = x.optInt("gerant") == 1;
+            c.addView(pilule(gere ? "Ne plus le laisser gérer" : "Le laisser gérer la maison", R.color.creux, R.color.encre, 16, () -> {
+                fenetre.dismiss();
+                new AlertDialog.Builder(this).setMessage(gere ? "« " + x.optString("nom") + " » ne pourra plus gérer la maison. Il recevra toujours les alertes."
+                                : "« " + x.optString("nom") + " » pourra tout faire : accepter ou retirer des appareils, même ce téléphone.")
+                        .setNegativeButton("Annuler", null).setPositiveButton(gere ? "Enlever les droits" : "Donner les droits", (a, i) -> {
+                            try {
+                                agir("gerant", id(x).put("oui", !gere));
+                            } catch (JSONException e) {
+                                throw new IllegalStateException(e);
+                            }
+                        }).show();
+            }), large(12));
+        }
+        fenetre.show();
     }
 }

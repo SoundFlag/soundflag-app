@@ -498,6 +498,60 @@ public class EcransTest {
     }
 
     @Test
+    public void derniersSons() {
+        Memoire m = new Memoire(c);
+        m.option("ecoute-ici", true);
+        assertTrue(textes(Robolectric.buildActivity(HistoriqueActivity.class).setup().get()).contains("Rien pour l'instant"));
+        for (int i = 1; i <= 12; i++) m.ajouter(Message.locale(-i, i == 12 ? Son.CHIEN : Son.SONNETTE, i == 12));
+        Activity a = Robolectric.buildActivity(AccueilActivity.class).setup().get();
+        String t = textes(a);
+        assertEquals("cinq sons sur l'accueil", 4, t.split("Sonnette", -1).length - 1);
+        assertTrue(t.contains("Chien (essai)"));
+        bouton(a.findViewById(android.R.id.content), "Voir les détails").performClick();
+        assertEquals(HistoriqueActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        t = textes(Robolectric.buildActivity(HistoriqueActivity.class).setup().get());
+        assertEquals("tous dans les détails", 11, t.split("Sonnette", -1).length - 1);
+        assertTrue(t, t.contains("Entendu par Ce téléphone") && t.contains("Essai lancé par Ce téléphone"));
+    }
+
+    @Test
+    public void sansBruit() {
+        java.util.List<android.media.MediaPlayer> airs = new java.util.ArrayList<>();
+        ShadowMediaPlayer.setMediaInfoProvider(x -> new ShadowMediaPlayer.MediaInfo(3600, 0));
+        ShadowMediaPlayer.setCreateListener((lecteur, ombre) -> airs.add(lecteur));
+        Memoire m = new Memoire(c);
+        Activity a = Robolectric.buildActivity(ReglagesActivity.class).setup().get();
+        java.util.function.Function<String, android.widget.Switch> inter = nom -> {
+            for (android.widget.Switch s : interrupteurs(a.findViewById(android.R.id.content))) if (nom.contentEquals(s.getContentDescription() != null ? s.getContentDescription() : s.getText())) return s;
+            throw new AssertionError(nom);
+        };
+        inter.apply("Sonnerie : Sonnette").performClick();
+        assertTrue("coupée pour la sonnette seulement", !m.sonne(Son.SONNETTE) && m.sonne(Son.ALARME));
+        Sirene x = new Sirene(c, m, false);
+        x.demarrer(Son.SONNETTE);
+        assertEquals(0, airs.size());
+        assertTrue("elle vibre quand même", shadowOf(c.getSystemService(Vibrator.class)).isVibrating());
+        x.demarrer(Son.PORTE);
+        assertEquals(1, airs.size());
+        inter.apply("Sonnerie").performClick();
+        for (Son s : Son.values()) assertTrue("plus aucun bruit", !m.sonne(s));
+        assertEquals(View.GONE, inter.apply("Sonnerie : Alarme").getVisibility());
+        x.demarrer(Son.ALARME);
+        assertEquals(1, airs.size());
+        x.arreter();
+
+        // Une simple notification se tait aussi.
+        m.option("ecoute-ici", true);
+        NotificationManager n = c.getSystemService(NotificationManager.class);
+        ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class, new Intent()).create();
+        assertNull(n.getNotificationChannel("info-muet").getSound());
+        assertTrue(n.getNotificationChannel("info-muet").shouldVibrate() && n.getNotificationChannel("info").getSound() != null);
+        EcouteService.rappelerPleinEcran(c, true);
+        if (android.os.Build.VERSION.SDK_INT >= 34) assertEquals("rappel-muet", shadowOf(n).getNotification(8).getChannelId());
+        service.destroy();
+    }
+
+    @Test
     public void volume() {
         android.media.AudioManager a = c.getSystemService(android.media.AudioManager.class);
         int s = android.media.AudioManager.STREAM_ALARM, max = a.getStreamMaxVolume(s);

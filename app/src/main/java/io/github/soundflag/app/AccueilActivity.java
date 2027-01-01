@@ -31,6 +31,7 @@ import java.util.Locale;
 /** État, autorisations manquantes, essai et derniers sons. */
 public class AccueilActivity extends Ecran {
     private static final Son[] ESSAIS = {Son.ALARME, Son.SONNETTE, Son.PORTE, Son.BEBE, Son.VERRE, Son.TELEPHONE, Son.CHIEN};
+    private static final int RECENTS = 5;
     private final Runnable maj = this::afficher;
     private LinearLayout etat, pieces, historique;
     private ImageView signe;
@@ -260,7 +261,8 @@ public class AccueilActivity extends Ecran {
         if (!cache) EcouteService.rappelerPleinEcran(this, false);
 
         historique.removeAllViews();
-        for (Message m : memoire.historique()) {
+        java.util.List<Message> sons = memoire.historique();
+        for (Message m : sons.subList(0, Math.min(RECENTS, sons.size()))) {
             LinearLayout l = rangee(m.son, m.titre + (m.essai ? " (essai)" : ""));
             TextView t = texte(quand(m.heure * 1000), 14, R.color.discret, false);
             t.setGravity(Gravity.END);
@@ -268,6 +270,7 @@ public class AccueilActivity extends Ecran {
             l.addView(t);
             historique.addView(l);
         }
+        if (sons.size() > 0) historique.addView(pilule("Voir les détails", R.color.creux, R.color.encre, 15, () -> startActivity(new Intent(this, HistoriqueActivity.class))), large(8));
         if (historique.getChildCount() == 0) historique.addView(texte("Rien pour l'instant", 16, R.color.discret, false));
     }
 

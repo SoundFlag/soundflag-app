@@ -82,6 +82,13 @@ public class MaisonTest {
         return null;
     }
 
+    private static java.util.List<Button> boutons(View v, String t) {
+        java.util.List<Button> l = new java.util.ArrayList<>();
+        if (v instanceof Button && t.contentEquals(((Button) v).getText())) l.add((Button) v);
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) l.addAll(boutons(((ViewGroup) v).getChildAt(i), t));
+        return l;
+    }
+
     private static void toucher(Activity a, String t) {
         Button b = trouver(a.getWindow().getDecorView(), Button.class, t);
         assertNotNull(t + " dans :\n" + textes(a), b);
@@ -130,15 +137,29 @@ public class MaisonTest {
         assertTrue(shadowOf(n).getNotification(7).extras.getCharSequence("android.title").toString().contains("Zoé"));
         ActivityController<GererActivity> g = Robolectric.buildActivity(GererActivity.class).setup();
         attendre(() -> textes(g.get()).contains("« Zoé » demande"));
-        assertTrue(textes(g.get()).contains("Ce téléphone · Reçoit les alertes"));
+        assertTrue(textes(g.get()).contains("Ce téléphone · Gère la maison · Reçoit les alertes"));
         toucher(g.get(), "Accepter");
         attendre(() -> !textes(g.get()).contains("demande à rejoindre") && textes(g.get()).contains("Zoé"));
+        assertTrue(textes(g.get()), textes(g.get()).contains("Ce téléphone · Gère la maison") && textes(g.get()).contains("Un seul téléphone gère la maison"));
+        java.util.List<Button> modifier = boutons(g.get().getWindow().getDecorView(), "Modifier");
+        for (Button x : modifier) { // celui de Zoé : le seul qui propose les droits
+            x.performClick();
+            Button droits = trouver(org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView(), Button.class, "Le laisser gérer la maison");
+            if (droits == null) { org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss(); continue; }
+            droits.performClick();
+            confirmer("Donner les droits");
+            break;
+        }
+        attendre(() -> !textes(g.get()).contains("Un seul téléphone gère") && textes(g.get()).replace("Ce téléphone · Gère", "").contains("Gère la maison · Reçoit"));
         g.stop();
         attendre(() -> r.get().isFinishing());
         assertNotEquals("le deuxième téléphone a son propre jeton", jeton, m.jeton());
         service.startCommand(0, 4);
+        attendre(() -> EcouteService.BIEN.equals(EcouteService.etat) && m.gerant()); // le deuxième téléphone gère aussi
+        JSONObject maison = Serveur.demander(m.adresse(), m.jeton(), "GET", "/api/maison", null);
+        Serveur.demander(moi, jeton, "POST", "/api/maison/gerant", new JSONObject().put("id", maison.getLong("moi")).put("oui", false));
         attendre(() -> EcouteService.BIEN.equals(EcouteService.etat) && !m.gerant());
-        assertTrue(textes(Robolectric.buildActivity(AjouterActivity.class).setup().get()).contains("qui gère la maison doit l'accepter"));
+        assertTrue(textes(Robolectric.buildActivity(AjouterActivity.class).setup().get()).contains("Un téléphone qui gère la maison doit l'accepter"));
         assertFalse(textes(Robolectric.buildActivity(ReglagesActivity.class).setup().get()).contains("Gérer la maison"));
 
         // Boîtier débranché : on le dit. Rebranché ailleurs sur le réseau : il est reconnu.
@@ -284,7 +305,7 @@ public class MaisonTest {
         service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 6);
         attendre(() -> EcouteService.actives.isEmpty());
         lancerRelais(p);
-        attendre(() -> { try { return Serveur.demander(a, m.jeton(), "GET", "/api/maison", null).getJSONObject("relais").getBoolean("relie"); } catch (Exception e) { return false; } });
+        for (int i = 0; i < 60 && !Serveur.demander(a, m.jeton(), "GET", "/api/maison", null).getJSONObject("relais").getBoolean("relie"); i++) Thread.sleep(500); // le boîtier espace ses essais
 
         // Un autre appareil a pris l'adresse du boîtier : il ne trompe pas, on passe par le relais.
         java.net.ServerSocket faux = new java.net.ServerSocket(0);

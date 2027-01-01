@@ -16,6 +16,7 @@ import java.util.Locale;
 public class ReglagesActivity extends Ecran {
     private static final String[] MODES = {"Insiste", "Discret", "Rien"}; // ordre de Son.Mode
     private final Handler h = new Handler(Looper.getMainLooper());
+    private final java.util.List<View> sonneries = new java.util.ArrayList<>(); // un réglage par son, caché si tout est coupé
     private Sirene apercu;
 
     @Override
@@ -38,7 +39,12 @@ public class ReglagesActivity extends Ecran {
         son.addView(choix("Volume de l'alerte", new String[] {"Faible", "Moyen", "Fort"}, n, i -> memoire.minute("volume", Sirene.VOLUMES[i])), large(6));
         option(son, "Suivre le silencieux du téléphone", "silencieux", false, null);
         son.addView(note("Éteint : ça sonne même en silencieux. Allumé : vibration et flash seulement, même pour l'alarme."));
-        option(c, "Sonnerie SoundFlag", "sonnerie", true, () -> montrer(son, memoire.lireOption("sonnerie", true)));
+        option(c, "Sonnerie", "sonnerie", true, () -> {
+            boolean oui = memoire.lireOption("sonnerie", true);
+            montrer(son, oui);
+            for (View x : sonneries) montrer(x, oui);
+        });
+        c.addView(note("Éteinte : SoundFlag ne fait plus aucun bruit. Allumée : tu peux encore la couper son par son, plus bas."));
         c.addView(son);
 
         section("Pour chaque son");
@@ -140,6 +146,10 @@ public class ReglagesActivity extends Ecran {
         essayer.setContentDescription("Essayer : " + s.nom);
         l.addView(essayer);
         c.addView(l);
+        View sonnerie = option(c, "Avec la sonnerie", "sonne-" + s.cle(), true, null);
+        sonnerie.setContentDescription("Sonnerie : " + s.nom);
+        montrer(sonnerie, memoire.lireOption("sonnerie", true));
+        sonneries.add(sonnerie);
         if (!s.reglable()) return;
         c.addView(choix(s.nom, MODES, memoire.mode(s).ordinal(), n -> memoire.mode(s, Son.Mode.values()[n])), large(6));
     }

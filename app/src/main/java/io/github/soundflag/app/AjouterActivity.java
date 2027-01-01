@@ -41,7 +41,7 @@ public class AjouterActivity extends Ecran {
         page.addView(etat, large(6));
         boolean maison = memoire.maison(), gerant = memoire.gerant();
         page.addView(note(maison ? "Il doit être sur le même Wi-Fi." : "Pas encore SoundFlag ? Son appareil photo ouvre une page pour l'installer."), large(4));
-        page.addView(texte(!maison ? "2. Accepte-le sur la page de gestion." : gerant ? "2. Accepte-le dans « Gérer la maison »." : "2. Le téléphone qui gère la maison doit l'accepter.", 17, R.color.encre, false), large(10));
+        page.addView(texte(!maison ? "2. Accepte-le sur la page de gestion." : gerant ? "2. Accepte-le dans « Gérer la maison »." : "2. Un téléphone qui gère la maison doit l'accepter.", 17, R.color.encre, false), large(10));
         if (gerant) bouton("Gérer la maison", () -> startActivity(new Intent(this, GererActivity.class)));
         else if (!maison) bouton("Ouvrir la page de gestion", () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(memoire.adresse()))));
         partager = pilule("Envoyer le lien", R.color.carte, R.color.encre, 17, () -> startActivity(Intent.createChooser(

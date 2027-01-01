@@ -109,9 +109,9 @@ public class EcouteService extends Service {
             n.cancel(N_ECRAN);
             return;
         }
-        canal(n, "rappel", "Rappels", NotificationManager.IMPORTANCE_DEFAULT);
+        canauxOrdinaires(n);
         String t = "Android l'a coupé pendant la mise à jour. Sans lui, l'alerte peut rester cachée quand le téléphone est verrouillé.";
-        n.notify(N_ECRAN, new Notification.Builder(c, "rappel").setSmallIcon(R.drawable.oreille).setContentTitle("SoundFlag : remets le plein écran").setContentText(t)
+        n.notify(N_ECRAN, new Notification.Builder(c, voie("rappel", new Memoire(c).lireOption("sonnerie", true))).setSmallIcon(R.drawable.oreille).setContentTitle("SoundFlag : remets le plein écran").setContentText(t)
                 .setStyle(new Notification.BigTextStyle().bigText(t)).setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + c.getPackageName())), PendingIntent.FLAG_IMMUTABLE)).build());
     }
@@ -179,8 +179,7 @@ public class EcouteService extends Service {
         h.postDelayed(chercherMaj, PREMIERE);
         canal(notifs, "ecoute", "État de la connexion", NotificationManager.IMPORTANCE_LOW);
         canal(notifs, "alerte", "Alertes", NotificationManager.IMPORTANCE_HIGH);
-        canal(notifs, "rappel", "Rappels", NotificationManager.IMPORTANCE_DEFAULT);
-        canal(notifs, "info", "Sons moins importants", NotificationManager.IMPORTANCE_DEFAULT);
+        canauxOrdinaires(notifs);
         // Sans cela, le téléphone en veille ne verrait plus qu'une connexion est morte.
         eveil = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "soundflag:ecoute");
         eveil.acquire();
@@ -211,6 +210,18 @@ public class EcouteService extends Service {
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), wifi);
     }
 
+    /** Android fixe le bruit d'une notification par son canal : il en faut un avec, et un sans. */
+    private static void canauxOrdinaires(NotificationManager n) {
+        canal(n, "rappel", "Rappels", NotificationManager.IMPORTANCE_DEFAULT);
+        canal(n, "rappel-muet", "Rappels, sans bruit", NotificationManager.IMPORTANCE_DEFAULT);
+        canal(n, "info", "Sons moins importants", NotificationManager.IMPORTANCE_DEFAULT);
+        canal(n, "info-muet", "Sons moins importants, sans bruit", NotificationManager.IMPORTANCE_DEFAULT);
+    }
+
+    private static String voie(String canal, boolean bruit) {
+        return bruit ? canal : canal + "-muet";
+    }
+
     private static void canal(NotificationManager notifs, String id, String nom, int importance) {
         NotificationChannel c = new NotificationChannel(id, nom, importance);
         c.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
@@ -218,6 +229,10 @@ public class EcouteService extends Service {
             c.setSound(null, null);
             c.enableVibration(false);
             c.setBypassDnd(true);
+        }
+        if (id.endsWith("-muet")) {
+            c.setSound(null, null);
+            c.enableVibration(true);
         }
         notifs.createNotificationChannel(c);
     }
@@ -319,7 +334,7 @@ public class EcouteService extends Service {
         rafraichir();
     }
 
-    private final Runnable signalerSourd = () -> notifs.notify(N_SOURD, new Notification.Builder(this, "info").setSmallIcon(R.drawable.oreille)
+    private final Runnable signalerSourd = () -> notifs.notify(N_SOURD, new Notification.Builder(this, voie("info", memoire.lireOption("sonnerie", true))).setSmallIcon(R.drawable.oreille)
             .setContentTitle("⚠️ SoundFlag : ce téléphone n'écoute plus").setContentText("Touche ici pour reprendre l'écoute.")
             .setContentIntent(ouvrir(AccueilActivity.class)).build());
 
@@ -328,7 +343,7 @@ public class EcouteService extends Service {
         long t = SystemClock.elapsedRealtime(), heures = memoire.rappel();
         if (!ENTEND.equals(ici) || heures == 0 || t - dernierRappel < heures * 3_600_000 || memoire.nuit() || !actives.isEmpty()) return;
         dernierRappel = t;
-        notifs.notify(N_RAPPEL, new Notification.Builder(this, "rappel").setSmallIcon(R.drawable.oreille)
+        notifs.notify(N_RAPPEL, new Notification.Builder(this, voie("rappel", memoire.lireOption("sonnerie", true))).setSmallIcon(R.drawable.oreille)
                 .setContentTitle("🎤 SoundFlag : toujours à l'écoute").setContentText("Depuis " + (t - debutEcoute) / 3_600_000 + " h. Rien n'est enregistré.")
                 .setAutoCancel(true).setContentIntent(ouvrir(OreillesActivity.class))
                 .addAction(new Notification.Action.Builder(null, "Arrêter l'écoute", service(ARRETER)).build()).build());
@@ -493,7 +508,7 @@ public class EcouteService extends Service {
         boolean maison = Maison.est(adresse);
         if (maison && !memoire.gerant()) return;
         PendingIntent page = maison ? ouvrir(GererActivity.class) : PendingIntent.getActivity(this, 0, new Intent(Intent.ACTION_VIEW, Uri.parse(adresse)), PendingIntent.FLAG_IMMUTABLE);
-        notifs.notify(N_DEMANDE, new Notification.Builder(this, "info").setSmallIcon(R.drawable.oreille)
+        notifs.notify(N_DEMANDE, new Notification.Builder(this, voie("info", memoire.lireOption("sonnerie", true))).setSmallIcon(R.drawable.oreille)
                 .setContentTitle("📱 SoundFlag : « " + nom + " » demande à rejoindre").setContentText(maison ? "Touche ici pour accepter ou refuser." : "Touche ici pour accepter ou refuser sur la page de gestion.")
                 .setAutoCancel(true).setContentIntent(page).build());
     }
@@ -561,7 +576,7 @@ public class EcouteService extends Service {
             l.sort((x, y) -> x.son != y.son ? x.son.compareTo(y.son) : Long.compare(y.heure, x.heure));
             changerActives(l);
         } else if (mode != Son.Mode.RIEN) {
-            notifs.notify("son", (int) m.id, new Notification.Builder(this, "info").setSmallIcon(R.drawable.oreille)
+            notifs.notify("son", (int) m.id, new Notification.Builder(this, voie("info", memoire.sonne(m.son))).setSmallIcon(R.drawable.oreille)
                     .setContentTitle(m.son.image + " " + m.titre).setContentText(detail(m))
                     .setAutoCancel(true).setContentIntent(ouvrir(AccueilActivity.class)).build());
         }
@@ -577,7 +592,7 @@ public class EcouteService extends Service {
         else notifs.cancel(N_COUPE);
     }
 
-    private final Runnable signalerCoupure = () -> notifs.notify(N_COUPE, new Notification.Builder(this, "info").setSmallIcon(R.drawable.oreille)
+    private final Runnable signalerCoupure = () -> notifs.notify(N_COUPE, new Notification.Builder(this, voie("info", memoire.lireOption("sonnerie", true))).setSmallIcon(R.drawable.oreille)
             .setContentTitle(Maison.est(adresse) ? "⚠️ SoundFlag : pas relié à la maison" : "⚠️ SoundFlag : plus de liaison avec le serveur")
             .setContentText(Maison.est(adresse) ? "Les alertes n'arrivent plus ici. À la maison, vérifie le Wi-Fi et le boîtier." : "Les alertes n'arrivent plus sur ce téléphone.")
             .setContentIntent(ouvrir(AccueilActivity.class)).build());

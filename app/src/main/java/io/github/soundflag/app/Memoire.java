@@ -147,6 +147,11 @@ final class Memoire {
     }
 
     /** Heures de nuit, en minutes depuis minuit. */
+    /** La sonnerie se coupe pour tout, ou son par son. Vibration, flash et écran restent. */
+    boolean sonne(Son s) {
+        return lireOption("sonnerie", true) && lireOption("sonne-" + s.cle(), true);
+    }
+
     String lireTexte(String nom) {
         return p.getString(nom, "");
     }
