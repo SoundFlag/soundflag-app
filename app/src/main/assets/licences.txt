@@ -16,6 +16,11 @@ SoundFlag n'est ni fait, ni soutenu par Google ou par les autres auteurs cités.
    Copyright Google AI Edge Authors, The TensorFlow Authors. Licence Apache 2.0
    https://github.com/google-ai-edge/LiteRT
 
+3. ZXing core 3.5.3, dessine les QR codes
+   Copyright ZXing authors. Licence Apache 2.0
+   https://github.com/zxing/zxing
+   Contient des parties de Barcode4J, Copyright 2002-2010 Jeremias Märki, 2005-2006 Dietmar Bürkle. Apache 2.0
+
 LiteRT contient lui-même :
    ruy, gemmlowp, FlatBuffers (Google) : Apache 2.0
    libc++ (LLVM) : Apache 2.0 avec exception LLVM
@@ -28,7 +33,7 @@ Les textes complets suivent, dans leur langue d'origine.
 
 
 ========================================
-LiteRT, YAMNet, ruy, gemmlowp, FlatBuffers : Apache 2.0 (texte fourni avec LiteRT)
+LiteRT, YAMNet, ZXing, ruy, gemmlowp, FlatBuffers : Apache 2.0 (texte fourni avec LiteRT)
 ========================================
 
                                  Apache License

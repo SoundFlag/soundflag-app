@@ -11,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -28,17 +29,18 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Tourne en permanence : écoute le serveur, le micro si la personne l'a demandé, et tient l'alerte jusqu'à « J'ai vu ». */
 public class EcouteService extends Service {
-    static final String VU = "vu", REMONTRER = "remontrer", ESSAI = "essai", ARRETER = "arreter";
+    static final String VU = "vu", REMONTRER = "remontrer", ESSAI = "essai", ARRETER = "arreter", LIEU = "lieu";
     static final String BIEN = "Synchronisé", SEUL = "Sans serveur";
     /** Micro de ce téléphone : DEBUT, ENTEND, ou le problème. */
     static final String DEBUT = "démarrage", ENTEND = "entend";
-    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5, N_ARRET = 6;
+    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5, N_ARRET = 6, N_DEMANDE = 7;
     private static final long COUPURE_LONGUE = 5 * 60_000, SOURD_LONG = 30_000;
     private static final long VIE = 45_000; // le serveur dit un appareil absent après 150 s de silence
 
@@ -130,7 +132,9 @@ public class EcouteService extends Service {
                 if (f != null) f.rebrancher();
             }
         };
-        getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(reseau);
+        ConnectivityManager reseaux = getSystemService(ConnectivityManager.class);
+        Serveur.reseaux = reseaux;
+        reseaux.registerDefaultNetworkCallback(reseau);
     }
 
     private static void canal(NotificationManager notifs, String id, String nom, int importance) {
@@ -165,6 +169,7 @@ public class EcouteService extends Service {
         }
         String action = i == null ? null : i.getAction();
         if (VU.equals(action)) vu();
+        else if (LIEU.equals(action)) poster("/api/lieu", new JSONObject(Collections.singletonMap("dehors", !memoire.dehors())), "Pas changé", null);
         else if (ESSAI.equals(action)) essai(i.getStringExtra("cle"));
         montrer();
         return START_STICKY;
@@ -277,7 +282,7 @@ public class EcouteService extends Service {
                     throw new IllegalStateException(e);
                 }
                 vies.execute(() -> {
-                    String probleme = Serveur.envoyer(a, j, "/api/vivant", o);
+                    String probleme = Serveur.envoyer(a, j, "/api/vivant", o, null);
                     h.post(() -> {
                         if (probleme == null && !relaie && j.equals(jeton) && !memoire.relaie()) memoire.option("annonce", false);
                     });
@@ -343,6 +348,11 @@ public class EcouteService extends Service {
             String type = o.optString("type");
             if ("debut".equals(type)) memoire.depuis(o.getLong("dernier"));
             else if ("boitiers".equals(type)) montrerBoitiers(o.getJSONArray("liste"));
+            else if ("lieu".equals(type)) {
+                memoire.lieu(o.getBoolean("dehors"));
+                notifs.notify(N_ECOUTE, notifEcoute());
+                rafraichir();
+            } else if ("demande".equals(type)) demande(o.getString("nom"));
             else {
                 Message m = Message.lire(o);
                 if (m == null) return;
@@ -354,6 +364,14 @@ public class EcouteService extends Service {
         } catch (JSONException e) {
             // message d'une version plus récente du serveur : ignoré
         }
+    }
+
+    /** Un téléphone veut rejoindre le foyer : on accepte sur la page de gestion, jamais ici. */
+    private void demande(String nom) {
+        PendingIntent page = PendingIntent.getActivity(this, 0, new Intent(Intent.ACTION_VIEW, Uri.parse(adresse)), PendingIntent.FLAG_IMMUTABLE);
+        notifs.notify(N_DEMANDE, new Notification.Builder(this, "info").setSmallIcon(R.drawable.cloche)
+                .setContentTitle("📱 « " + nom + " » demande à rejoindre").setContentText("Touche ici pour accepter ou refuser sur la page de gestion.")
+                .setAutoCancel(true).setContentIntent(page).build());
     }
 
     private void montrerBoitiers(JSONArray l) throws JSONException {
@@ -390,7 +408,7 @@ public class EcouteService extends Service {
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
-        poster("/api/alerte", o, "Les autres téléphones n'ont pas été prévenus");
+        poster("/api/alerte", o, "Les autres téléphones n'ont pas été prévenus", null);
     }
 
     /** Notre alerte revient du serveur avec son numéro : elle a déjà sonné ici. */
@@ -404,7 +422,7 @@ public class EcouteService extends Service {
         for (int i = 0; i < l.size(); i++) if (l.get(i).id == locale.id) l.set(i, n);
         memoire.actives(l);
         actives = l;
-        if (vuesIci.remove(locale.id)) poster("/api/vu", new JSONObject(Collections.singletonMap("jusqua", m.id)), "« J'ai vu » pas transmis aux autres");
+        if (vuesIci.remove(locale.id)) transmettreVu(m.id);
         rafraichir();
     }
 
@@ -412,7 +430,8 @@ public class EcouteService extends Service {
         if (m.appareil != 0 && m.son != Son.ALARME && !memoire.suit(m.appareil)) return;
         if (!memoire.ajouter(m)) return;
         Son.Mode mode = m.son.mode(memoire.mode(m.son), memoire.nuit() && !memoire.laNuit(m.son));
-        if (mode == Son.Mode.CONTINU && !m.tropVieux(System.currentTimeMillis() / 1000)) {
+        boolean insister = !m.loin || m.son == Son.ALARME; // loin du son : une simple notification, sauf l'alarme
+        if (mode == Son.Mode.CONTINU && insister && !m.tropVieux(System.currentTimeMillis() / 1000)) {
             List<Message> l = new ArrayList<>(actives);
             l.add(m);
             l.sort((x, y) -> x.son != y.son ? x.son.compareTo(y.son) : Long.compare(y.heure, x.heure));
@@ -471,20 +490,27 @@ public class EcouteService extends Service {
             if (m.id < 0 && !m.essai && memoire.relaie()) vuesIci.add(m.id);
         }
         changerActives(new ArrayList<>());
-        if (dernier > 0) poster("/api/vu", new JSONObject(Collections.singletonMap("jusqua", dernier)), "« J'ai vu » pas transmis aux autres");
+        if (dernier > 0) transmettreVu(dernier);
+    }
+
+    /** Le serveur n'arrête les autres que si ce téléphone est sûrement au même endroit que le son. */
+    private void transmettreVu(long jusqua) {
+        poster("/api/vu", new JSONObject(Collections.singletonMap("jusqua", jusqua)), "« J'ai vu » pas transmis aux autres", r -> {
+            if ("ici".equals(r.optString("portee"))) Toast.makeText(this, "Arrêté sur ce téléphone seulement", Toast.LENGTH_LONG).show();
+        });
     }
 
     /** Passe par le serveur, s'il y en a un, pour vérifier toute la chaîne. */
     private void essai(String cle) {
         if (jeton == null) entendre(Son.de(cle), true);
-        else poster("/api/essai", new JSONObject(Collections.singletonMap("cle", cle)), "Essai impossible");
+        else poster("/api/essai", new JSONObject(Collections.singletonMap("cle", cle)), "Essai impossible", null);
     }
 
-    private void poster(String chemin, JSONObject corps, String echec) {
+    private void poster(String chemin, JSONObject corps, String echec, Consumer<JSONObject> reussi) {
         String a = adresse, j = jeton;
         if (j == null) return;
         new Thread(() -> {
-            String probleme = Serveur.envoyer(a, j, chemin, corps);
+            String probleme = Serveur.envoyer(a, j, chemin, corps, reussi == null ? null : r -> h.post(() -> reussi.accept(r)));
             if (probleme != null) h.post(() -> Toast.makeText(this, echec + " : " + probleme, Toast.LENGTH_LONG).show());
         }).start();
     }
@@ -502,6 +528,7 @@ public class EcouteService extends Service {
         boolean seul = SEUL.equals(etat), entend = o.contains("🟢"), personne = !entend && !DEBUT.equals(ici) && (seul || BIEN.equals(etat));
         String titre = personne ? "⚠️ Personne n'écoute" : !entend ? etat : seul ? "À l'écoute" : etat + " et à l'écoute";
         List<String> l = new ArrayList<>();
+        if (memoire.dehors()) l.add("Tu es dehors : simple notification, sauf pour l'alarme");
         if (!o.isEmpty()) l.add(o.replaceAll("(🟢|🟡|🔴) ", "").replace("\n", " · "));
         if (ici == null) l.add("Ce téléphone n'écoute pas");
         if (seul) l.add("Pas relié à un serveur");

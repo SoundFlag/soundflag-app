@@ -61,6 +61,7 @@ public class ReglagesActivity extends Ecran {
             c.addView(pilule("Relier à un serveur", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, RelierActivity.class))), large(8));
         } else {
             c.addView(texte(memoire.adresse(), 17, R.color.encre, false));
+            if (memoire.serveurRecent()) c.addView(pilule("Ajouter un téléphone", R.color.marque, R.color.surMarque, 17, () -> startActivity(new Intent(this, AjouterActivity.class))), large(8));
             c.addView(pilule("Déconnecter ce téléphone", R.color.creux, R.color.danger, 17, () -> new AlertDialog.Builder(this).setMessage(memoire.ecouteIci() ? "Ce téléphone ne recevra plus les alertes des autres. Il continuera d'écouter seul." : "Ce téléphone ne recevra plus aucune alerte.")
                 .setPositiveButton("Déconnecter", (d, i) -> deconnecter()).setNegativeButton("Annuler", null).show()), large(12));
         }

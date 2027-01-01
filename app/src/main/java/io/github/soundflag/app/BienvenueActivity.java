@@ -14,10 +14,10 @@ public class BienvenueActivity extends Ecran {
         choix("Ce téléphone seul", "Il écoute avec son micro et te prévient. Rien d'autre à installer. Le son n'est ni enregistré, ni envoyé.",
                 "Utiliser ce téléphone", () -> avertirBatterie(() -> {
                     memoire.option("ecoute-ici", true);
-                    if (EcouteService.micPermis(this)) suite();
+                    if (EcouteService.micPermis(this)) commencer();
                     else autoriserMicro();
                 }, () -> { }));
-        choix("Avec un serveur", "Pour recevoir les alertes d'un boîtier ou des autres téléphones de la maison.",
+        choix("Avec un serveur", "Pour recevoir les alertes d'un boîtier ou des autres téléphones de la maison. Si un téléphone est déjà relié : scanne son QR code avec l'appareil photo.",
                 "Relier à un serveur", () -> startActivity(new Intent(this, RelierActivity.class)));
         page.addView(note("Tu pourras tout changer dans « Qui écoute ? »."), large(14));
     }
@@ -33,12 +33,6 @@ public class BienvenueActivity extends Ecran {
     /** Même refusé : l'accueil explique alors ce qui manque. */
     @Override
     public void onRequestPermissionsResult(int n, String[] noms, int[] reponses) {
-        if (n == MICRO) suite();
-    }
-
-    private void suite() {
-        Intent accueil = new Intent(this, AccueilActivity.class);
-        startActivities(sansLimite() ? new Intent[] {accueil} : new Intent[] {accueil, demandeVeille()});
-        finish();
+        if (n == MICRO) commencer();
     }
 }

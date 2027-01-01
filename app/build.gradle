@@ -13,8 +13,8 @@ android {
         applicationId 'io.github.soundflag.app'
         minSdk 29
         targetSdk 34
-        versionCode 8
-        versionName '0.7.1'
+        versionCode 9
+        versionName '0.8'
     }
     signingConfigs {
         if (fichierSignature) publication {
@@ -43,6 +43,7 @@ android {
 
 dependencies {
     implementation 'com.google.ai.edge.litert:litert:1.4.2' // Apache 2.0, voir NOTICE.md
+    implementation 'com.google.zxing:core:3.5.3' // Apache 2.0 : dessine le QR code
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20250517'
     testImplementation 'org.robolectric:robolectric:4.16'

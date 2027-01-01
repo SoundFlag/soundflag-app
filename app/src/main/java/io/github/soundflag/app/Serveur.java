@@ -1,11 +1,14 @@
 package io.github.soundflag.app;
 
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.function.Consumer;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -21,7 +24,20 @@ final class Serveur {
         }
     }
 
+    /** Pour dire au serveur si on est en Wi-Fi ou non. null tant que l'appli n'écoute pas. */
+    static volatile ConnectivityManager reseaux;
+
     private Serveur() {}
+
+    /** wifi (ou câble), mobile, vpn, ou vide si on ne sait pas. Aucune position, aucun nom de Wi-Fi. */
+    private static String reseau() {
+        ConnectivityManager r = reseaux;
+        NetworkCapabilities n = r == null ? null : r.getNetworkCapabilities(r.getActiveNetwork());
+        if (n == null) return "";
+        if (n.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return "vpn";
+        if (n.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return "mobile";
+        return n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || n.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ? "wifi" : "";
+    }
 
     static HttpURLConnection ouvrir(String adresse, String jeton, String methode, String chemin, int silence) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(adresse + chemin).openConnection();
@@ -30,6 +46,7 @@ final class Serveur {
         c.setConnectTimeout(15_000);
         c.setReadTimeout(silence);
         c.setRequestProperty("User-Agent", "soundflag-app");
+        c.setRequestProperty("X-Reseau", reseau());
         if (jeton != null) c.setRequestProperty("Authorization", "Bearer " + jeton);
         return c;
     }
@@ -65,10 +82,11 @@ final class Serveur {
     }
 
     /** Plusieurs essais en cas de coupure. null si tout va bien, sinon le problème. */
-    static String envoyer(String adresse, String jeton, String chemin, JSONObject corps) {
+    static String envoyer(String adresse, String jeton, String chemin, JSONObject corps, Consumer<JSONObject> reussi) {
         for (int essai = 0; ; essai++) {
             try {
-                demander(adresse, jeton, "POST", chemin, corps);
+                JSONObject r = demander(adresse, jeton, "POST", chemin, corps);
+                if (reussi != null) reussi.accept(r);
                 return null;
             } catch (Refus e) {
                 if (e.code < 500 || essai == 3) return e.getMessage();

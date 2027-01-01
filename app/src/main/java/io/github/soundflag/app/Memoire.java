@@ -29,7 +29,7 @@ final class Memoire {
     /** Nouveau serveur : on repart de zéro, les réglages restent. */
     void relier(String adresse, String jeton) {
         p.edit().putString("adresse", adresse).putString("jeton", jeton)
-                .remove("depuis").remove("historique").remove("actives").remove("boitiers").remove("annonce").commit();
+                .remove("depuis").remove("historique").remove("actives").remove("boitiers").remove("annonce").remove("lieu").remove("dehors").commit();
     }
 
     void oublier() {
@@ -62,6 +62,19 @@ final class Memoire {
     /** Ce téléphone suit-il cet appareil ? Une alarme passe toujours. */
     boolean suit(long appareil) {
         return lireOption("suit-" + appareil, true);
+    }
+
+    /** Le serveur sait-il gérer « Je suis dehors » et les invitations ? (depuis la 0.8) */
+    boolean serveurRecent() {
+        return jeton() != null && lireOption("lieu", false);
+    }
+
+    boolean dehors() {
+        return serveurRecent() && lireOption("dehors", false);
+    }
+
+    void lieu(boolean dehors) {
+        p.edit().putBoolean("lieu", true).putBoolean("dehors", dehors).apply();
     }
 
     /** Derniers appareils annoncés par le serveur. */

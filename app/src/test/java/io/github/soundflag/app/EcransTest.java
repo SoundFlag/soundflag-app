@@ -229,6 +229,23 @@ public class EcransTest {
         attendre(() -> m.depuis() == 7);
         assertEquals("1 ALARME", EcouteService.actives.size() + " " + EcouteService.actives.get(0).son);
 
+        // Entendu loin d'ici : simple notification pour une sonnette, alerte pour une alarme.
+        service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 5);
+        m.option("suit-2", true);
+        assertFalse("serveur d'avant la 0.8", m.serveurRecent());
+        k.getOutputStream().write(("{\"type\":\"lieu\",\"dehors\":true}\n{\"type\":\"demande\",\"nom\":\"Zoé\"}\n{\"id\":8" + de + "\"appareil\":2,\"loin\":true,\"cle\":\"sonnette\"}\n").getBytes());
+        attendre(() -> m.depuis() == 8);
+        assertTrue(m.dehors() && EcouteService.actives.isEmpty());
+        android.app.NotificationManager n = c.getSystemService(android.app.NotificationManager.class);
+        assertTrue(shadowOf(n).getNotification("son", 8) != null && shadowOf(n).getNotification(7).extras.getCharSequence("android.title").toString().contains("Zoé"));
+        assertTrue(notification().contains("Tu es dehors"));
+        k.getOutputStream().write(("{\"id\":9" + de + "\"appareil\":2,\"loin\":true,\"cle\":\"alarme\"}\n").getBytes());
+        attendre(() -> m.depuis() == 9);
+        assertEquals(1, EcouteService.actives.size());
+        demandes.clear();
+        service.withIntent(new Intent().setAction(EcouteService.LIEU)).startCommand(0, 6);
+        attendre(() -> demandes.contains("/api/lieu {\"dehors\":false}"));
+
         // Écoute coupée : le serveur le sait, ce n'est pas une panne.
         m.option("ecoute-ici", false);
         service.startCommand(0, 4);
@@ -236,6 +253,27 @@ public class EcransTest {
         attendre(() -> !m.lireOption("annonce", false));
         service.destroy();
         s.close();
+    }
+
+    @Test
+    public void qrCode() throws Exception {
+        String lien = "https://exemple.test/rejoindre#abcdefghijklmnopqrstuvwxyz012345";
+        android.graphics.Bitmap b = android.graphics.Bitmap.createScaledBitmap(AjouterActivity.dessiner(lien), 264, 264, false);
+        int[] p = new int[264 * 264];
+        b.getPixels(p, 0, 264, 0, 0, 264, 264);
+        assertEquals(lien, new com.google.zxing.qrcode.QRCodeReader().decode(new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(new com.google.zxing.RGBLuminanceSource(264, 264, p)))).getText());
+    }
+
+    /** Un lien piégé ne fait rien tout seul : l'adresse est montrée, et rien n'est retenu avant l'accord du serveur. */
+    @Test
+    public void rejoindre() {
+        for (String s : new String[] {"soundflag://rejoindre", "soundflag://rejoindre?serveur=http://mechant.test&invitation=" + "a".repeat(32), "soundflag:rejoindre", "soundflag://rejoindre?serveur=https://a.test&invitation=x"}) {
+            Activity a = Robolectric.buildActivity(RejoindreActivity.class, new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(s))).setup().get();
+            assertTrue(s, textes(a).contains("incomplet") && bouton(a.findViewById(android.R.id.content), "Demander à rejoindre") == null);
+        }
+        Activity a = Robolectric.buildActivity(RejoindreActivity.class, new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("soundflag://rejoindre?serveur=https%3A%2F%2Fa.test&invitation=" + "a".repeat(32)))).setup().get();
+        assertTrue(textes(a).contains("https://a.test") && bouton(a.findViewById(android.R.id.content), "Demander à rejoindre").isEnabled());
+        assertNull(new Memoire(c).jeton());
     }
 
     @Test

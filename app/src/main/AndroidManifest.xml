@@ -31,6 +31,15 @@
         </activity>
 
         <activity android:name=".RelierActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".AjouterActivity" android:exported="false" android:label="Ajouter un téléphone" android:parentActivityName=".ReglagesActivity" />
+        <activity android:name=".RejoindreActivity" android:exported="true" android:label="Rejoindre un foyer" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="soundflag" android:host="rejoindre" />
+            </intent-filter>
+        </activity>
         <activity android:name=".BienvenueActivity" android:exported="false" />
         <activity android:name=".OreillesActivity" android:exported="false" android:label="Qui écoute ?" android:parentActivityName=".AccueilActivity" />
         <activity android:name=".LicencesActivity" android:exported="false" android:label="Licences" android:parentActivityName=".ReglagesActivity" />

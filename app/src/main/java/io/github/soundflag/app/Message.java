@@ -15,6 +15,8 @@ final class Message {
     /** Appareil qui a entendu, 0 si inconnu. « moi » : c'était ce téléphone. */
     final long appareil;
     final boolean moi;
+    /** Entendu là où ce téléphone n'est pas. */
+    final boolean loin;
     private final String brut;
 
     private Message(JSONObject o) throws JSONException {
@@ -28,6 +30,7 @@ final class Message {
         essai = "essai".equals(o.optString("texte"));
         appareil = o.optLong("appareil");
         moi = o.optBoolean("moi");
+        loin = o.optBoolean("loin");
         brut = o.toString();
     }
 

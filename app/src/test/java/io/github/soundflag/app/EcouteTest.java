@@ -146,7 +146,7 @@ public class EcouteTest {
         assertEquals(List.of("/api/fil Bearer j", "/api/fil Bearer j", "/api/fil?depuis=50 Bearer j"), List.of(demandes.take(), demandes.take(), demandes.take()));
         assertEquals("Erreur du serveur (503)", etats.poll());
         assertEquals("ok", etats.poll());
-        assertNull(Serveur.envoyer(a, "j", "/api/vu", new org.json.JSONObject("{\"jusqua\":60}")));
+        assertNull(Serveur.envoyer(a, "j", "/api/vu", new org.json.JSONObject("{\"jusqua\":60}"), null));
         assertEquals("/api/vuBearer j{\"jusqua\":60}", envois.poll());
         s.close();
     }

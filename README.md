@@ -43,7 +43,9 @@ Le téléphone qui écoute doit être posé dans la pièce, branché si possible
 - **Qui écoute ?** : ce téléphone, les autres, les boîtiers. Tu choisis lesquels, et quels sons ce téléphone reconnaît.
 - **Une notification permanente** dit qui écoute, et prévient si personne n'écoute ou si aucun serveur n'est relié.
 - **Un rappel régulier** tant que le micro écoute : toutes les 1, 2 ou 4 heures, ou jamais.
-- **Plusieurs téléphones**, avec un serveur : « J'ai vu » sur l'un arrête l'alerte sur tous les autres.
+- **Plusieurs téléphones**, avec un serveur : « J'ai vu » arrête aussi les autres, si tu es au même endroit que le son.
+- **Maison ou dehors** : loin de la maison, un son ordinaire arrive en simple notification. Une alarme sonne toujours. Dans le doute, l'alerte est complète.
+- **Ajouter un téléphone** : un QR code sur un téléphone déjà relié, puis un accord sur la page de gestion.
 - **Pas de silence trompeur** : l'appli prévient si le micro, un appareil ou le serveur ne répond plus.
 - **Lisible** : gros textes, contrastes forts, mode sombre, et l'appli suit la taille de texte du téléphone.
 
@@ -52,7 +54,7 @@ Le téléphone qui écoute doit être posé dans la pièce, branché si possible
 Il faut Android 10 ou plus récent. L'appli marche aussi sans services Google, par exemple sur /e/OS.
 
 1. Télécharge le fichier `.apk` de la [dernière version](https://github.com/soundflag/soundflag-app/releases/latest) et ouvre-le sur le téléphone.
-2. Choisis **Utiliser ce téléphone**. Si tu as un serveur SoundFlag : **Relier à un serveur**, puis l'adresse et le code donnés par sa page de gestion.
+2. Choisis **Utiliser ce téléphone**. Si tu as un serveur SoundFlag : **Relier à un serveur**, puis l'adresse et le code donnés par sa page de gestion. Si un téléphone est déjà relié, scanne plutôt son QR code : **Réglages**, **Ajouter un téléphone**.
 3. Accepte les autorisations demandées, puis appuie sur **Faire un essai**.
 
 Après un redémarrage du téléphone, ouvre l'appli une fois : Android ne lui rend le micro qu'à ce moment-là. Une notification le rappelle.
@@ -72,7 +74,7 @@ Empreinte SHA-256 du certificat de signature, à comparer avec `apksigner verify
 - Aucune publicité, aucun suivi.
 - **Le micro ne sert que si tu le demandes**, et tu peux le couper à tout moment.
 - **Le son ne quitte jamais le téléphone.** Il est analysé sur place, environ une seconde à la fois, puis oublié. Rien n'est enregistré.
-- Sans serveur, l'appli n'envoie rien du tout. Avec un serveur, elle lui envoie le nom du téléphone, le nom du son reconnu (« Sonnette »), l'état de l'écoute et tes « J'ai vu ». Jamais de son.
+- Sans serveur, l'appli n'envoie rien du tout. Avec un serveur, elle lui envoie le nom du téléphone, le nom du son reconnu (« Sonnette »), l'état de l'écoute, tes « J'ai vu », et si tu es en Wi-Fi ou en réseau mobile. Jamais de son, jamais de position. Pour savoir si tu es à la maison, le serveur compare les connexions internet des téléphones, sans les enregistrer.
 - Elle ne parle qu'au serveur que tu as choisi. Aucune adresse n'est fournie par défaut.
 
 | Autorisation | Pourquoi |

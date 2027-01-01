@@ -272,6 +272,13 @@ abstract class Ecran extends Activity {
                 .setOnCancelListener(d -> non.run()).show();
     }
 
+    /** Tout est prêt : l'accueil, puis la demande d'Android sur la batterie. */
+    void commencer() {
+        Intent accueil = new Intent(this, AccueilActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivities(sansLimite() ? new Intent[] {accueil} : new Intent[] {accueil, demandeVeille()});
+        finish();
+    }
+
     static final int MICRO = 1;
 
     /** Demande le micro. Si la personne a déjà refusé pour de bon, ouvre les réglages du téléphone. */

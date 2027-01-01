@@ -18,6 +18,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -34,6 +35,7 @@ public class AccueilActivity extends Ecran {
     private LinearLayout etat, pieces, historique;
     private ImageView signe;
     private TextView titre, detail;
+    private Button lieu;
     private View vu, micro, notifications, batterie, pleinEcran;
 
     @Override
@@ -69,6 +71,8 @@ public class AccueilActivity extends Ecran {
         });
         bouton("Faire un essai", this::essayer);
         page.addView(pilule("Qui écoute ?", R.color.carte, R.color.encre, 17, () -> startActivity(new Intent(this, OreillesActivity.class))), large(8));
+        lieu = pilule("", R.color.carte, R.color.encre, 17, () -> EcouteService.lancer(this, EcouteService.LIEU));
+        page.addView(lieu, large(8));
         section("Derniers sons");
         historique = carte();
     }
@@ -198,13 +202,15 @@ public class AccueilActivity extends Ecran {
         boolean bien = relie && !aucun && sourds == 0;
         boolean moiSourd = ici != null && !entendIci && !demarre;
         titre.setText(bien && demarre ? "Un instant…" : bien ? (seul ? "La pièce est écoutée" : "La maison est écoutée") : !relie ? EcouteService.etat : aucun ? "Personne n'écoute" : sourds > 1 ? sourds + " appareils n'entendent plus" : moiSourd ? "Ce téléphone n'écoute plus" : "Un appareil n'entend plus");
-        detail.setText(bien && seul ? "Laisse ce téléphone dans la pièce, pas dans une poche." : bien ? "Chaque son important te sera signalé." : !relie ? (entendIci ? "Ce téléphone continue d'écouter seul." : "Pas d'alerte tant que le serveur n'est pas relié.") : aucun ? "Touche « Qui écoute ? » pour choisir." : moiSourd ? "Le micro est bloqué, ou pris par une autre appli." : "Vérifie qu'il est bien allumé.");
+        detail.setText(bien && seul ? "Laisse ce téléphone dans la pièce, pas dans une poche." : bien && memoire.dehors() ? "Tu es dehors : simple notification, sauf pour l'alarme." : bien ? "Chaque son important te sera signalé." : !relie ? (entendIci ? "Ce téléphone continue d'écouter seul." : "Pas d'alerte tant que le serveur n'est pas relié.") : aucun ? "Touche « Qui écoute ? » pour choisir." : moiSourd ? "Le micro est bloqué, ou pris par une autre appli." : "Vérifie qu'il est bien allumé.");
         signe.setImageResource(bien ? R.drawable.ic_bien : R.drawable.ic_attention);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 bien ? new int[] {0xFF5B4BE8, 0xFF3323A8} : new int[] {0xFFB3261E, 0xFF7A1020});
         g.setCornerRadius(dp(24));
         etat.setBackground(g);
 
+        montrer(lieu, memoire.serveurRecent());
+        lieu.setText(memoire.dehors() ? "Je suis rentré" : "Je suis dehors");
         montrer(vu, !EcouteService.actives.isEmpty());
         montrer(micro, memoire.ecouteIci() && !EcouteService.micPermis(this));
         montrer(notifications, !notificationsPermises());
