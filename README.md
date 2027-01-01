@@ -94,14 +94,26 @@ Il faut Java 21, Gradle 9.9 et le kit Android 36.
 gradle assembleDebug testDebugUnitTest lintDebug
 ```
 
-L'appli est écrite en Java. Sa seule dépendance est LiteRT, le moteur qui fait tourner le modèle de reconnaissance. Les essais font tourner les écrans et une alerte complète dans un Android simulé.
+L'appli est écrite en Java. Elle a deux dépendances : LiteRT, le moteur qui fait tourner le modèle de reconnaissance, et ZXing, qui dessine les QR codes. Les essais font tourner les écrans et une alerte complète dans un Android simulé.
 
 ## Un problème, une idée ?
 
 Ouvre un [ticket](https://github.com/soundflag/soundflag-app/issues) avec le modèle du téléphone et la version d'Android. N'y mets jamais l'adresse de ton serveur ni un code.
 
+## Avertissement
+
+- **SoundFlag n'est pas un dispositif médical, ni reconnu comme tel.** C'est une aide en plus, pour ceux qui le souhaitent. Il ne sert ni à diagnostiquer, ni à soigner, ni à compenser une perte d'audition. Il ne remplace ni un appareil auditif, ni un implant, ni l'avis d'un professionnel de santé.
+- **Ce n'est pas un équipement de sécurité certifié**, dans aucun pays. Il ne remplace ni un détecteur de fumée, ni une alarme, ni la surveillance d'un bébé ou d'une personne fragile.
+- **Il peut se tromper** : manquer un son, en confondre deux, ou prévenir trop tard. Ne compte jamais sur lui seul quand la sécurité de quelqu'un est en jeu.
+- Il est fourni gratuitement et **tel quel, sans aucune garantie**. Dans les limites permises par la loi de ton pays, ses auteurs ne sont pas responsables des dommages liés à son utilisation. Le texte qui fait foi est celui de la [licence](LICENSE.md).
+- Vérifie que son utilisation est permise chez toi, et préviens les personnes présentes que le micro écoute.
+
+> **English:** SoundFlag is an extra help for those who want it. It is not a medical device, nor recognised as one, and not certified safety equipment in any country. It does not replace a hearing aid, a smoke detector, an alarm or the supervision of a child. It can miss or confuse sounds: never rely on it alone for anyone's safety. It is provided free of charge, as is, without any warranty. As far as the law allows, its authors are not liable for any damages arising from its use. See the [licence](LICENSE.md).
+
 ## Licence
 
 Code ouvert, usage non commercial : [PolyForm Noncommercial 1.0.0](LICENSE.md). Tu peux l'utiliser, le modifier et le partager en gardant la licence et la mention de [NOTICE.md](NOTICE.md). La vente et l'usage commercial sont interdits.
+
+**Pourquoi cette licence ?** Les aides pour les personnes sourdes ou malentendantes coûtent souvent cher. SoundFlag est gratuit, et nous ne voulons pas que quelqu'un le revende à celles et ceux qui en ont besoin. C'est la seule raison de cette limite : pour tout le reste, le code est ouvert.
 
 La reconnaissance des sons vient de **YAMNet** et de **LiteRT**, de Google, sous licence Apache 2.0. Ils gardent leur licence, qui n'est pas limitée par la nôtre. La liste complète et tous les textes sont dans [licences.txt](app/src/main/assets/licences.txt), et dans l'appli : Réglages, « Licences ». SoundFlag n'est ni fait, ni soutenu par Google.
