@@ -1,6 +1,7 @@
 package io.github.soundflag.app;
 
 import android.content.Intent;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -36,19 +37,25 @@ public class RejoindreActivity extends Ecran {
         entete("Rejoindre un foyer", true);
         // Ce lien peut venir de n'importe où : on montre l'adresse, et rien ne part sans un appui.
         Uri u = getIntent().getData();
-        String s = u == null || !u.isHierarchical() ? null : u.getQueryParameter("serveur");
-        adresse = s == null ? null : Adresse.verifier(s);
+        boolean lisible = u != null && u.isHierarchical();
+        String s = lisible ? u.getQueryParameter("serveur") : null, hote = lisible ? Maison.verifierHote(u.getQueryParameter("hote")) : null;
+        adresse = s != null ? Adresse.verifier(s) : hote != null ? Maison.adresse(u.getQueryParameter("maison")) : null;
+        boolean maison = Maison.est(adresse);
         invitation = adresse == null ? null : u.getQueryParameter("invitation");
         if (invitation == null || !invitation.matches("[\\w-]{32}")) {
             page.addView(texte("Ce lien est incomplet. Scanne de nouveau le QR code.", 17, R.color.danger, true));
             return;
         }
         LinearLayout c = carte();
-        c.addView(note("Serveur"));
-        c.addView(texte(adresse, 17, R.color.encre, true));
+        if (maison) {
+            Serveur.reseaux = getSystemService(ConnectivityManager.class);
+            if (!adresse.equals(memoire.adresse())) Maison.hote(adresse, hote);
+        }
+        c.addView(note(maison ? "Boîtier de la maison" : "Serveur"));
+        c.addView(texte(maison ? Maison.nom(adresse) : adresse, 17, R.color.encre, true));
         nom = champ(c, "Nom de ce téléphone", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         if (b == null) nom.setText(Build.MODEL);
-        etat = texte(memoire.jeton() == null ? "Continue seulement si tu connais ce serveur." : "Ce téléphone est déjà relié à un serveur. Le nouveau le remplacera.", 16, R.color.discret, false);
+        etat = texte(memoire.jeton() == null ? maison ? "Ce téléphone doit être sur le Wi-Fi de la maison." : "Continue seulement si tu connais ce serveur." : maison ? "Ce téléphone est déjà relié. Ce boîtier remplacera la liaison actuelle." : "Ce téléphone est déjà relié à un serveur. Le nouveau le remplacera.", 16, R.color.discret, false);
         page.addView(etat, large(12));
         demander = bouton("Demander à rejoindre", this::demander);
         if (b != null) jeton = b.getString("jeton");
@@ -80,7 +87,7 @@ public class RejoindreActivity extends Ecran {
         etat.setText("Connexion…");
         new Thread(() -> {
             try {
-                String j = Serveur.demander(adresse, null, "POST", "/api/demandes", new JSONObject().put("invitation", invitation).put("nom", n.isEmpty() ? "Téléphone" : n)).getString("jeton");
+                String j = Serveur.demander(adresse, Maison.est(adresse) ? invitation : null, "POST", "/api/demandes", new JSONObject().put("invitation", invitation).put("nom", n.isEmpty() ? "Téléphone" : n)).getString("jeton");
                 h.post(() -> {
                     jeton = j;
                     if (visible) attendre();
@@ -88,7 +95,7 @@ public class RejoindreActivity extends Ecran {
             } catch (Serveur.Refus e) {
                 h.post(() -> echec(e.getMessage()));
             } catch (IOException | JSONException | RuntimeException e) {
-                h.post(() -> echec("Serveur injoignable."));
+                h.post(() -> echec(Maison.est(adresse) ? "Boîtier introuvable. Ce téléphone est-il sur le Wi-Fi de la maison ?" : "Serveur injoignable."));
             }
         }).start();
     }
@@ -101,7 +108,7 @@ public class RejoindreActivity extends Ecran {
 
     private void attendre() {
         demander.setEnabled(false);
-        etat.setText("Demande envoyée. Il faut maintenant l'accepter sur la page de gestion du serveur.");
+        etat.setText(Maison.est(adresse) ? "Demande envoyée. Il faut maintenant l'accepter sur le téléphone qui gère la maison." : "Demande envoyée. Il faut maintenant l'accepter sur la page de gestion du serveur.");
         String j = jeton;
         new Thread(() -> {
             try {
@@ -117,7 +124,8 @@ public class RejoindreActivity extends Ecran {
                     commencer();
                 });
             } catch (Serveur.Refus e) {
-                if (e.code == 403) h.post(() -> echec(e.getMessage()));
+                if (e.code == 401) h.post(() -> echec("Demande refusée ou expirée."));
+                else if (e.code == 403) h.post(() -> echec(e.getMessage()));
                 else reessayer();
             } catch (IOException | RuntimeException e) {
                 reessayer();

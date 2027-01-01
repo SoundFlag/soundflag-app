@@ -78,7 +78,8 @@ public class OreillesActivity extends Ecran {
             });
         }
         c.addView(note(autres > 0 ? "Éteint : ce téléphone ignore ses alertes, sauf l'alarme."
-                : relie ? "Aucun pour l'instant. On les ajoute depuis la page de gestion." : "Il faut un serveur pour utiliser un boîtier, ou d'autres téléphones."));
+                : relie ? memoire.maison() ? "Aucun pour l'instant." : "Aucun pour l'instant. On les ajoute depuis la page de gestion." : "Il faut un boîtier ou un serveur pour relier d'autres appareils."));
+        if (!relie) c.addView(pilule("Ajouter un boîtier", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, MaisonActivity.class))), large(8));
         if (!relie) c.addView(pilule("Relier à un serveur", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, RelierActivity.class))), large(8));
         pret[0] = true;
     }

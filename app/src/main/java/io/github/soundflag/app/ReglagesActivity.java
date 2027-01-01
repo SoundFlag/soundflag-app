@@ -54,13 +54,17 @@ public class ReglagesActivity extends Ecran {
         option(c, "Moins d'alertes la nuit", "nuit", false, () -> montrer(nuit, memoire.lireOption("nuit", false)));
         c.addView(nuit);
 
-        section("Serveur");
+        boolean maison = memoire.maison();
+        section(maison ? "Maison" : "Serveur");
         c = carte();
         if (memoire.jeton() == null) {
-            c.addView(note("Ce téléphone marche seul. Un serveur sert à prévenir aussi d'autres téléphones, ou à utiliser un boîtier."));
+            c.addView(note("Ce téléphone marche seul. Un boîtier ou un serveur permet de prévenir aussi d'autres téléphones."));
+            c.addView(pilule("Ajouter un boîtier", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, MaisonActivity.class))), large(8));
             c.addView(pilule("Relier à un serveur", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, RelierActivity.class))), large(8));
         } else {
-            c.addView(texte(memoire.adresse(), 17, R.color.encre, false));
+            c.addView(texte(maison ? "Boîtier " + Maison.nom(memoire.adresse()) : memoire.adresse(), 17, R.color.encre, false));
+            if (maison) c.addView(note("Sur le Wi-Fi de la maison seulement. Les messages sont chiffrés."));
+            if (memoire.gerant()) c.addView(pilule("Gérer la maison", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, GererActivity.class))), large(8));
             if (memoire.serveurRecent()) c.addView(pilule("Ajouter un téléphone", R.color.marque, R.color.surMarque, 17, () -> startActivity(new Intent(this, AjouterActivity.class))), large(8));
             c.addView(pilule("Déconnecter ce téléphone", R.color.creux, R.color.danger, 17, () -> new AlertDialog.Builder(this).setMessage(memoire.ecouteIci() ? "Ce téléphone ne recevra plus les alertes des autres. Il continuera d'écouter seul." : "Ce téléphone ne recevra plus aucune alerte.")
                 .setPositiveButton("Déconnecter", (d, i) -> deconnecter()).setNegativeButton("Annuler", null).show()), large(12));

@@ -18,7 +18,7 @@ import java.io.IOException;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** QR code pour inviter un autre téléphone. Il permet de demander, pas d'entrer : on accepte sur la page de gestion. */
+/** QR code pour inviter un autre téléphone. Il permet de demander, pas d'entrer : on accepte ensuite, sur la page de gestion ou dans « Gérer la maison ». */
 public class AjouterActivity extends Ecran {
     private ImageView image;
     private TextView etat;
@@ -39,8 +39,11 @@ public class AjouterActivity extends Ecran {
         etat = note("");
         etat.setGravity(Gravity.CENTER);
         page.addView(etat, large(6));
-        page.addView(texte("2. Accepte-le sur la page de gestion.", 17, R.color.encre, false), large(10));
-        bouton("Ouvrir la page de gestion", () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(memoire.adresse()))));
+        boolean maison = memoire.maison(), gerant = memoire.gerant();
+        if (maison) page.addView(note("Il doit déjà avoir SoundFlag, et être sur le même Wi-Fi."), large(4));
+        page.addView(texte(!maison ? "2. Accepte-le sur la page de gestion." : gerant ? "2. Accepte-le dans « Gérer la maison »." : "2. Le téléphone qui gère la maison doit l'accepter.", 17, R.color.encre, false), large(10));
+        if (gerant) bouton("Gérer la maison", () -> startActivity(new Intent(this, GererActivity.class)));
+        else if (!maison) bouton("Ouvrir la page de gestion", () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(memoire.adresse()))));
         partager = pilule("Envoyer le lien", R.color.carte, R.color.encre, 17, () -> startActivity(Intent.createChooser(
                 new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, lien), null)));
         page.addView(partager, large(8));
@@ -50,6 +53,7 @@ public class AjouterActivity extends Ecran {
 
     private void demander() {
         String a = memoire.adresse(), j = memoire.jeton();
+        boolean maison = memoire.maison();
         montrer("Un instant…", null);
         if (j == null) {
             finish();
@@ -62,7 +66,7 @@ public class AjouterActivity extends Ecran {
             } catch (Serveur.Refus e) {
                 probleme = e.getMessage();
             } catch (IOException | JSONException | RuntimeException e) {
-                probleme = "Serveur injoignable";
+                probleme = maison ? "Pas relié à la maison" : "Serveur injoignable";
             }
             String l = recu, p = probleme;
             runOnUiThread(() -> montrer(p, l));

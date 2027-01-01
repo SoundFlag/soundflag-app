@@ -4,7 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.widget.LinearLayout;
 
-/** Première ouverture : téléphone seul, ou relié à un serveur. On peut changer plus tard. */
+/** Première ouverture : téléphone seul, boîtier de la maison, ou serveur. On peut changer plus tard. */
 public class BienvenueActivity extends Ecran {
     @Override
     protected void onCreate(Bundle b) {
@@ -17,9 +17,12 @@ public class BienvenueActivity extends Ecran {
                     if (EcouteService.micPermis(this)) commencer();
                     else autoriserMicro();
                 }, () -> { }));
-        choix("Avec un serveur", "Pour recevoir les alertes d'un boîtier ou des autres téléphones de la maison. Si un téléphone est déjà relié : scanne son QR code avec l'appareil photo.",
+        choix("Avec un boîtier", "Le boîtier écoute la maison et prévient tes téléphones sur le Wi-Fi. Ni compte, ni internet. Hors de la maison, tu ne reçois rien.",
+                "Ajouter un boîtier", () -> startActivity(new Intent(this, MaisonActivity.class)));
+        choix("Avec un serveur", "Pour être prévenu aussi hors de la maison. Il faut un serveur déjà installé.",
                 "Relier à un serveur", () -> startActivity(new Intent(this, RelierActivity.class)));
-        page.addView(note("Tu pourras tout changer dans « Qui écoute ? »."), large(14));
+        page.addView(note("Un téléphone est déjà relié ? Scanne son QR code avec l'appareil photo."), large(14));
+        page.addView(note("Tu pourras tout changer dans « Qui écoute ? »."), large(4));
     }
 
     private void choix(String titre, String t, String bouton, Runnable action) {

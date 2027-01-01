@@ -208,6 +208,7 @@ public class AccueilActivity extends Ecran {
     private void afficher() {
         String oreilles = EcouteService.oreilles(), ici = EcouteService.ici;
         boolean seul = EcouteService.SEUL.equals(EcouteService.etat), relie = seul || EcouteService.BIEN.equals(EcouteService.etat), aucun = oreilles.isEmpty();
+        boolean local = memoire.maison();
         boolean entendIci = EcouteService.ENTEND.equals(ici), demarre = EcouteService.DEBUT.equals(ici);
         String[] liste = aucun ? new String[0] : oreilles.split("\n");
         int sourds = 0;
@@ -228,7 +229,7 @@ public class AccueilActivity extends Ecran {
         boolean bien = relie && !aucun && sourds == 0;
         boolean moiSourd = ici != null && !entendIci && !demarre;
         titre.setText(bien && demarre ? "Un instant…" : bien ? (seul ? "La pièce est écoutée" : "La maison est écoutée") : !relie ? EcouteService.etat : aucun ? "Personne n'écoute" : sourds > 1 ? sourds + " appareils n'entendent plus" : moiSourd ? "Ce téléphone n'écoute plus" : "Un appareil n'entend plus");
-        detail.setText(bien && seul ? "Laisse ce téléphone dans la pièce, pas dans une poche." : bien ? "Chaque son important te sera signalé." : !relie ? (entendIci ? "Ce téléphone continue d'écouter seul." : "Pas d'alerte tant que le serveur n'est pas relié.") : aucun ? "Touche « Qui écoute ? » pour choisir." : moiSourd ? "Le micro est bloqué, ou pris par une autre appli." : "Vérifie qu'il est bien allumé.");
+        detail.setText(bien && seul ? "Laisse ce téléphone dans la pièce, pas dans une poche." : bien ? "Chaque son important te sera signalé." : !relie ? (entendIci ? "Ce téléphone continue d'écouter seul." : local ? "À la maison, vérifie le Wi-Fi et le boîtier." : "Pas d'alerte tant que le serveur n'est pas relié.") : aucun ? "Touche « Qui écoute ? » pour choisir." : moiSourd ? "Le micro est bloqué, ou pris par une autre appli." : "Vérifie qu'il est bien allumé.");
         signe.setImageResource(bien ? R.drawable.ic_bien : R.drawable.ic_attention);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 bien ? new int[] {0xFF5B4BE8, 0xFF3323A8} : new int[] {0xFFB3261E, 0xFF7A1020});
@@ -236,13 +237,15 @@ public class AccueilActivity extends Ecran {
         etat.setBackground(g);
 
         String o = memoire.ou();
-        boolean dehors = o.equals("dehors"), maison = o.equals("maison");
-        montrer(panneau, memoire.serveurRecent());
-        montrer(lieu, !dehors || memoire.dehors()); // dehors reconnu tout seul : rien à toucher
+        // Avec un boîtier sans serveur en ligne : relié veut dire à la maison. Sinon, on ne sait pas, mais rien n'arrivera.
+        boolean hors = local && !EcouteService.BIEN.equals(EcouteService.etat);
+        boolean dehors = o.equals("dehors"), maison = o.equals("maison") || local && !hors;
+        montrer(panneau, memoire.serveurRecent() || local);
+        montrer(lieu, !local && (!dehors || memoire.dehors())); // dehors reconnu tout seul : rien à toucher
         panneau.setBackground(forme(this, dehors ? 0xFFB3470B : maison ? 0xFF1A7346 : 0xFF555A70, 24));
         scene.setImageResource(dehors ? R.drawable.scene_dehors : maison ? R.drawable.scene_maison : R.drawable.scene_inconnu);
-        ou.setText(dehors ? "Dehors" : maison ? "À la maison" : "Lieu pas sûr");
-        effet.setText(dehors ? "Simple notification. L'alarme sonne toujours." : "Alertes complètes.");
+        ou.setText(dehors ? "Dehors" : maison ? "À la maison" : hors ? "Pas relié à la maison" : "Lieu pas sûr");
+        effet.setText(dehors ? "Simple notification. L'alarme sonne toujours." : hors ? "Tu ne recevras pas d'alerte." : "Alertes complètes.");
         lieu.setText(memoire.dehors() ? "Je suis rentré" : "Je suis dehors");
         montrer(vu, !EcouteService.actives.isEmpty());
         montrer(micro, memoire.ecouteIci() && !EcouteService.micPermis(this));

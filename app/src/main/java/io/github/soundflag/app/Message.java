@@ -56,9 +56,17 @@ final class Message {
         return lire(new JSONObject(ligne));
     }
 
+    /** Le serveur donne l'âge : son horloge, ou celle du téléphone, peut être fausse. */
+    private static void dater(JSONObject o) throws JSONException {
+        if (!o.has("age")) return;
+        o.put("heure", System.currentTimeMillis() / 1000 - o.getLong("age"));
+        o.remove("age");
+    }
+
     /** null si la ligne n'est ni une alerte ni un « vu » (signe de vie, nouveauté future…). */
     static Message lire(JSONObject o) throws JSONException {
         String t = o.optString("type");
+        dater(o);
         return "alerte".equals(t) || "vu".equals(t) ? new Message(o) : null;
     }
 

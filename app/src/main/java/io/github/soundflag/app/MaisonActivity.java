@@ -1,0 +1,142 @@
+package io.github.soundflag.app;
+
+import android.net.ConnectivityManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Ajouter un boîtier : on le cherche sur le Wi-Fi. Le premier téléphone relié gère la maison. */
+public class MaisonActivity extends Ecran {
+    private static final long DUREE = 15_000;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Map<String, LinearLayout> cartes = new HashMap<>();
+    private LinearLayout liste;
+    private TextView etat;
+    private EditText nom, hote;
+    private Recherche recherche;
+    private boolean occupe;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Serveur.reseaux = getSystemService(ConnectivityManager.class);
+        entete("Ajouter un boîtier", true);
+        page.addView(texte("Branche le boîtier. Ce téléphone doit être sur le même Wi-Fi que lui.", 17, R.color.encre, false));
+        LinearLayout c = carte();
+        nom = champ(c, "Nom de ce téléphone", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        if (b == null) nom.setText(Build.MODEL);
+        etat = texte("", 16, R.color.discret, true);
+        page.addView(etat, large(12));
+        liste = colonne();
+        page.addView(liste);
+        page.addView(pilule("Chercher encore", R.color.carte, R.color.encre, 17, this::chercher), large(10));
+        section("Il n'apparaît pas ?");
+        c = carte();
+        c.addView(note("Évite le Wi-Fi « invité » de la box : il sépare les appareils. Tu peux aussi taper l'adresse du boîtier."));
+        hote = champ(c, "Adresse du boîtier", "192.168.1.20:8080", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        c.addView(pilule("Essayer cette adresse", R.color.creux, R.color.encre, 17, this::taper), large(8));
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        chercher();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        h.removeCallbacksAndMessages(null);
+        if (recherche != null) recherche.arreter();
+    }
+
+    private void chercher() {
+        if (occupe) return;
+        h.removeCallbacksAndMessages(null);
+        if (recherche != null) recherche.arreter();
+        cartes.clear();
+        liste.removeAllViews();
+        if (!Maison.possible()) {
+            etat.setText("Ce téléphone n'est pas sur un Wi-Fi.");
+            return;
+        }
+        etat.setText("Recherche…");
+        recherche = new Recherche(this, DUREE, x -> saluer(x, false));
+        h.postDelayed(() -> {
+            if (cartes.isEmpty() && !occupe) etat.setText("Aucun boîtier trouvé.");
+        }, DUREE);
+    }
+
+    private void taper() {
+        String x = Maison.verifierHote(hote.getText().toString());
+        if (x == null) {
+            hote.setError("Adresse incorrecte. Exemple : 192.168.1.20:8080");
+            return;
+        }
+        etat.setText("Connexion…");
+        saluer(x, true);
+    }
+
+    private void saluer(String x, boolean tape) {
+        new Thread(() -> {
+            try {
+                Maison.Trouve t = Maison.saluer(x);
+                runOnUiThread(() -> montrer(t));
+            } catch (IOException | RuntimeException e) {
+                if (tape) runOnUiThread(() -> etat.setText(e instanceof Serveur.Refus ? e.getMessage() : "Rien ne répond à cette adresse."));
+            }
+        }).start();
+    }
+
+    private void montrer(Maison.Trouve t) {
+        if (occupe || isDestroyed()) return;
+        etat.setText("Boîtier trouvé");
+        LinearLayout c = cartes.get(t.adresse);
+        if (c == null) {
+            c = colonne();
+            c.setBackground(forme(this, getColor(R.color.carte), 22));
+            c.setPadding(dp(16), dp(14), dp(16), dp(14));
+            liste.addView(c, large(8));
+            cartes.put(t.adresse, c);
+        }
+        c.removeAllViews();
+        c.addView(texte(Maison.nom(t.adresse), 19, R.color.encre, true));
+        if (t.adresse.equals(memoire.adresse())) c.addView(note("Ce téléphone est déjà relié à ce boîtier."));
+        else if (t.etat.equals("neuf")) {
+            c.addView(note(memoire.jeton() == null ? "Il est neuf : ce téléphone le gérera." : "Il est neuf. Il remplacera le serveur ou le boîtier actuel de ce téléphone."));
+            c.addView(pilule("Relier ce boîtier", R.color.marque, R.color.surMarque, 17, () -> relier(t)), large(10));
+        } else if (t.etat.equals("attente")) c.addView(note("Débranche-le, rebranche-le, puis touche «\u00a0Chercher encore\u00a0»."));
+        else c.addView(note("Il a déjà un téléphone. Sur celui-ci : Réglages, «\u00a0Ajouter un téléphone\u00a0», puis scanne le QR code avec l'appareil photo de ce téléphone."));
+    }
+
+    private void relier(Maison.Trouve t) {
+        if (occupe) return;
+        occupe = true;
+        etat.setText("Connexion…");
+        String n = nom.getText().toString().trim();
+        new Thread(() -> {
+            String erreur = null;
+            try {
+                memoire.relier(t.adresse, Maison.reclamer(t, n.isEmpty() ? "Téléphone" : n));
+            } catch (Serveur.Refus e) {
+                erreur = e.getMessage();
+            } catch (IOException | RuntimeException e) {
+                erreur = "Le boîtier n'a pas répondu. Réessaie.";
+            }
+            String fin = erreur;
+            runOnUiThread(() -> {
+                occupe = false;
+                if (fin != null) etat.setText(fin);
+                else commencer();
+            });
+        }).start();
+    }
+}

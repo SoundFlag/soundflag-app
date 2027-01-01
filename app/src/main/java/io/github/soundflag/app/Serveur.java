@@ -2,9 +2,11 @@ package io.github.soundflag.app;
 
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -24,13 +26,13 @@ final class Serveur {
         }
     }
 
-    /** Pour dire au serveur si on est en Wi-Fi ou non. null tant que l'appli n'écoute pas. */
+    /** Pour dire au serveur si on est en Wi-Fi ou non. Sert aussi à trouver le Wi-Fi de la maison. */
     static volatile ConnectivityManager reseaux;
 
     private Serveur() {}
 
     /** wifi (ou câble), mobile, vpn, ou vide si on ne sait pas. Aucune position, aucun nom de Wi-Fi. */
-    private static String reseau() {
+    static String reseau() {
         ConnectivityManager r = reseaux;
         NetworkCapabilities n = r == null ? null : r.getNetworkCapabilities(r.getActiveNetwork());
         if (n == null) return "";
@@ -39,7 +41,43 @@ final class Serveur {
         return n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || n.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ? "wifi" : "";
     }
 
-    static HttpURLConnection ouvrir(String adresse, String jeton, String methode, String chemin, int silence) throws IOException {
+    /** Les messages qui arrivent un par un, tant que la connexion tient. */
+    interface Flux {
+        int code() throws IOException;
+
+        /** null à la fin. */
+        String ligne() throws IOException;
+
+        /** Peut être appelé depuis un autre fil, pour couper. */
+        void fermer();
+    }
+
+    static Flux fil(String adresse, String jeton, long depuis, int silence) throws IOException {
+        String chemin = "/api/fil" + (depuis < 0 ? "" : "?depuis=" + depuis);
+        if (Maison.est(adresse)) return new Maison.Flux(adresse, jeton, "GET " + chemin, new JSONObject(), silence);
+        HttpURLConnection c = ouvrir(adresse, jeton, "GET", chemin, silence);
+        return new Flux() {
+            private BufferedReader r;
+
+            @Override
+            public int code() throws IOException {
+                return c.getResponseCode();
+            }
+
+            @Override
+            public String ligne() throws IOException {
+                if (r == null) r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
+                return r.readLine();
+            }
+
+            @Override
+            public void fermer() {
+                c.disconnect();
+            }
+        };
+    }
+
+    private static HttpURLConnection ouvrir(String adresse, String jeton, String methode, String chemin, int silence) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(adresse + chemin).openConnection();
         c.setRequestMethod(methode);
         c.setInstanceFollowRedirects(false); // le jeton ne part jamais ailleurs
@@ -52,6 +90,7 @@ final class Serveur {
     }
 
     static JSONObject demander(String adresse, String jeton, String methode, String chemin, JSONObject corps) throws IOException {
+        if (Maison.est(adresse)) return Maison.demander(adresse, jeton, methode, chemin, corps);
         HttpURLConnection c = ouvrir(adresse, jeton, methode, chemin, 15_000);
         try {
             if (corps != null) {
@@ -91,7 +130,7 @@ final class Serveur {
             } catch (Refus e) {
                 if (e.code < 500 || essai == 3) return e.getMessage();
             } catch (IOException | RuntimeException e) {
-                if (essai == 3) return "Serveur injoignable";
+                if (essai == 3) return Maison.est(adresse) ? "Pas relié à la maison" : "Serveur injoignable";
             }
             try {
                 Thread.sleep(3000);

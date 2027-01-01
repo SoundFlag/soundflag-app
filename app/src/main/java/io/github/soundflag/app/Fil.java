@@ -1,10 +1,6 @@
 package io.github.soundflag.app;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.nio.charset.StandardCharsets;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -18,9 +14,13 @@ final class Fil implements Runnable {
 
         /** probleme : null si tout va bien. */
         void etat(String probleme);
+
+        /** Boîtier de la maison injoignable : il a peut-être changé d'adresse. */
+        default void chercher() {}
     }
 
-    static final String RETIRE = "Ce téléphone a été retiré du serveur";
+    static final String RETIRE = "Ce téléphone a été retiré";
+    static final String HORS = "Pas relié à la maison";
     /** Le serveur donne un signe de vie toutes les 30 s. */
     static final int SILENCE_MAX = 75_000;
     private static final long[] ATTENTES = {1000, 3000, 10_000, 30_000};
@@ -28,7 +28,7 @@ final class Fil implements Runnable {
     private final String adresse, jeton;
     private final Suivi suivi;
     private volatile boolean arrete;
-    private volatile HttpURLConnection connexion;
+    private volatile Serveur.Flux connexion;
     private final Object reveil = new Object();
     private boolean secoue;
 
@@ -44,19 +44,16 @@ final class Fil implements Runnable {
         while (!arrete) {
             String probleme = "Connexion coupée";
             try {
-                long depuis = suivi.depuis();
-                HttpURLConnection c = Serveur.ouvrir(adresse, jeton, "GET", "/api/fil" + (depuis < 0 ? "" : "?depuis=" + depuis), SILENCE_MAX);
+                Serveur.Flux c = Serveur.fil(adresse, jeton, suivi.depuis(), SILENCE_MAX);
                 connexion = c;
-                int code = c.getResponseCode();
+                int code = c.code();
                 if (code == 200) {
-                    try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
-                        for (String ligne; !arrete && (ligne = r.readLine()) != null; ) {
-                            JSONObject o = lire(ligne);
-                            if (o == null) continue; // une ligne illisible ne coupe pas l'écoute
-                            echecs = 0;
-                            suivi.etat(null);
-                            suivi.ligne(o);
-                        }
+                    for (String ligne; !arrete && (ligne = c.ligne()) != null; ) {
+                        JSONObject o = lire(ligne);
+                        if (o == null) continue; // une ligne illisible ne coupe pas l'écoute
+                        echecs = 0;
+                        suivi.etat(null);
+                        suivi.ligne(o);
                     }
                 } else if (code == 401) {
                     probleme = RETIRE;
@@ -66,12 +63,13 @@ final class Fil implements Runnable {
                 }
             } catch (IOException | RuntimeException e) { // une coupure en plein échange ne doit jamais arrêter l’écoute
                 probleme = "Serveur injoignable";
+                suivi.chercher();
             } finally {
-                HttpURLConnection c = connexion;
-                if (c != null) c.disconnect();
+                Serveur.Flux c = connexion;
+                if (c != null) c.fermer();
             }
             if (arrete) return;
-            suivi.etat(probleme);
+            suivi.etat(!Maison.est(adresse) || probleme.equals(RETIRE) ? probleme : HORS);
             attendre(ATTENTES[Math.min(echecs++, ATTENTES.length - 1)]);
         }
     }
@@ -101,8 +99,8 @@ final class Fil implements Runnable {
             secoue = true;
             reveil.notifyAll();
         }
-        HttpURLConnection c = connexion;
-        if (c != null) c.disconnect();
+        Serveur.Flux c = connexion;
+        if (c != null) c.fermer();
     }
 
     void arreter() {

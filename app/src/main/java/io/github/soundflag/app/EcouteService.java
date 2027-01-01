@@ -11,6 +11,8 @@ import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -19,6 +21,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.widget.Toast;
+import java.io.IOException;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -69,7 +72,9 @@ public class EcouteService extends Service {
     private Fil fil;
     private String adresse, jeton;
     private boolean coupe;
-    private ConnectivityManager.NetworkCallback reseau;
+    private ConnectivityManager.NetworkCallback reseau, wifi;
+    private Recherche recherche;
+    private long derniereRecherche = -60_000;
     private Micro micro;
     private volatile long dernierTour;
     private volatile String dernierMicro;
@@ -132,9 +137,22 @@ public class EcouteService extends Service {
                 if (f != null) f.rebrancher();
             }
         };
+        // Le Wi-Fi sans internet n'est pas le réseau principal d'Android, mais il suffit pour joindre le boîtier.
+        wifi = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(Network n) {
+                h.post(() -> {
+                    derniereRecherche = -60_000;
+                    Fil f = fil;
+                    if (f != null && Maison.est(adresse) && !BIEN.equals(etat)) new Thread(f::rebrancher).start();
+                });
+            }
+        };
         ConnectivityManager reseaux = getSystemService(ConnectivityManager.class);
         Serveur.reseaux = reseaux;
         reseaux.registerDefaultNetworkCallback(reseau);
+        reseaux.registerNetworkCallback(new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), wifi);
     }
 
     private static void canal(NotificationManager notifs, String id, String nom, int importance) {
@@ -336,17 +354,46 @@ public class EcouteService extends Service {
                 h.post(() -> {
                     if (!j.equals(jeton)) return;
                     surveiller(probleme != null);
+                    if (probleme == null && !BIEN.equals(etat)) memoire.retenirHote();
                     changerEtat(probleme == null ? BIEN : probleme);
+                });
+            }
+
+            @Override
+            public void chercher() {
+                h.post(() -> {
+                    if (j.equals(jeton)) retrouver(a);
                 });
             }
         });
         new Thread(fil, "ecoute").start();
     }
 
+    /** La box a pu donner une autre adresse au boîtier. Une recherche par minute au plus, et seulement en Wi-Fi. */
+    private void retrouver(String a) {
+        long t = SystemClock.elapsedRealtime();
+        if (!Maison.est(a) || t - derniereRecherche < 60_000 || !Maison.possible()) return;
+        derniereRecherche = t;
+        if (recherche != null) recherche.arreter();
+        recherche = new Recherche(this, 10_000, hote -> new Thread(() -> {
+            try {
+                if (!Maison.saluer(hote).adresse.equals(a) || hote.equals(Maison.hote(a))) return;
+                Maison.hote(a, hote); // un imposteur ne pourra rien déchiffrer : au pire, on cherchera encore
+                Fil f = fil;
+                if (f != null) f.rebrancher();
+            } catch (IOException | RuntimeException e) {
+                // pas lui
+            }
+        }).start());
+    }
+
     private void recevoir(JSONObject o) {
         try {
             String type = o.optString("type");
-            if ("debut".equals(type)) memoire.depuis(o.getLong("dernier"));
+            if ("debut".equals(type)) {
+                memoire.depuis(o.getLong("dernier"));
+                memoire.option("gerant", o.optBoolean("gerant"));
+            }
             else if ("boitiers".equals(type)) montrerBoitiers(o.getJSONArray("liste"));
             else if ("lieu".equals(type)) {
                 memoire.lieu(o.getBoolean("dehors"), o.optString("ou"));
@@ -366,11 +413,13 @@ public class EcouteService extends Service {
         }
     }
 
-    /** Un téléphone veut rejoindre le foyer : on accepte sur la page de gestion, jamais ici. */
+    /** Un téléphone veut rejoindre le foyer : on accepte sur la page de gestion, ou dans l'appli si ce téléphone gère la maison. */
     private void demande(String nom) {
-        PendingIntent page = PendingIntent.getActivity(this, 0, new Intent(Intent.ACTION_VIEW, Uri.parse(adresse)), PendingIntent.FLAG_IMMUTABLE);
+        boolean maison = Maison.est(adresse);
+        if (maison && !memoire.gerant()) return;
+        PendingIntent page = maison ? ouvrir(GererActivity.class) : PendingIntent.getActivity(this, 0, new Intent(Intent.ACTION_VIEW, Uri.parse(adresse)), PendingIntent.FLAG_IMMUTABLE);
         notifs.notify(N_DEMANDE, new Notification.Builder(this, "info").setSmallIcon(R.drawable.cloche)
-                .setContentTitle("📱 « " + nom + " » demande à rejoindre").setContentText("Touche ici pour accepter ou refuser sur la page de gestion.")
+                .setContentTitle("📱 « " + nom + " » demande à rejoindre").setContentText(maison ? "Touche ici pour accepter ou refuser." : "Touche ici pour accepter ou refuser sur la page de gestion.")
                 .setAutoCancel(true).setContentIntent(page).build());
     }
 
@@ -454,7 +503,8 @@ public class EcouteService extends Service {
     }
 
     private final Runnable signalerCoupure = () -> notifs.notify(N_COUPE, new Notification.Builder(this, "info").setSmallIcon(R.drawable.cloche)
-            .setContentTitle("⚠️ Plus de liaison avec le serveur").setContentText("Les alertes n'arrivent plus sur ce téléphone.")
+            .setContentTitle(Maison.est(adresse) ? "⚠️ Pas relié à la maison" : "⚠️ Plus de liaison avec le serveur")
+            .setContentText(Maison.est(adresse) ? "Les alertes n'arrivent plus ici. À la maison, vérifie le Wi-Fi et le boîtier." : "Les alertes n'arrivent plus sur ce téléphone.")
             .setContentIntent(ouvrir(AccueilActivity.class)).build());
 
     private void changerActives(List<Message> l) {
@@ -526,16 +576,18 @@ public class EcouteService extends Service {
         // « À l'écoute » seulement si quelqu'un entend vraiment.
         String o = oreilles();
         boolean seul = SEUL.equals(etat), entend = o.contains("🟢"), personne = !entend && !DEBUT.equals(ici) && (seul || BIEN.equals(etat));
-        String titre = personne ? "⚠️ Personne n'écoute" : !entend ? etat : seul ? "À l'écoute" : etat + " et à l'écoute";
+        String titre = Fil.HORS.equals(etat) && !entend ? "⚠️ " + etat : personne ? "⚠️ Personne n'écoute" : !entend ? etat : seul ? "À l'écoute" : etat + " et à l'écoute";
         List<String> l = new ArrayList<>();
         String ou = memoire.ou();
-        if (ou.equals("maison")) l.add("Tu es à la maison");
+        boolean hors = Fil.HORS.equals(etat), chezSoi = ou.equals("maison") || memoire.maison() && BIEN.equals(etat);
+        if (hors) l.add("Les alertes de la maison n'arrivent pas ici");
+        if (chezSoi) l.add("Tu es à la maison");
         if (ou.equals("dehors")) l.add("Tu es dehors : simple notification, sauf pour l'alarme");
         if (!o.isEmpty()) l.add(o.replaceAll("(🟢|🟡|🔴) ", "").replace("\n", " · "));
         if (ici == null) l.add("Ce téléphone n'écoute pas");
         if (seul) l.add("Pas relié à un serveur");
         else if (personne) l.add(etat);
-        return permanente(this, ou.equals("dehors") ? R.drawable.ic_dehors : ou.equals("maison") ? R.drawable.ic_maison : R.drawable.cloche, titre, String.join(" · ", l));
+        return permanente(this, ou.equals("dehors") ? R.drawable.ic_dehors : chezSoi ? R.drawable.ic_maison : R.drawable.cloche, titre, String.join(" · ", l));
     }
 
     /** Une ligne par appareil qui écoute : ce téléphone, puis les autres si le serveur répond. */
@@ -568,6 +620,8 @@ public class EcouteService extends Service {
     @Override
     public void onDestroy() {
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(reseau);
+        getSystemService(ConnectivityManager.class).unregisterNetworkCallback(wifi);
+        if (recherche != null) recherche.arreter();
         if (fil != null) {
             Fil f = fil;
             new Thread(f::arreter).start();

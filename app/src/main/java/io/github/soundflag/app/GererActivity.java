@@ -1,0 +1,159 @@
+package io.github.soundflag.app;
+
+import android.app.AlertDialog;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.io.IOException;
+import java.util.Collections;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** « Gérer la maison » : accepter, renommer ou retirer des appareils. Réservé au téléphone qui gère. */
+public class GererActivity extends Ecran {
+    private static final long RYTHME = 3000;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private LinearLayout demandes, appareils;
+    private TextView etat;
+    private String affiche = "";
+    private boolean visible;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        entete("Gérer la maison", true);
+        etat = texte("Un instant…", 16, R.color.discret, false);
+        page.addView(etat);
+        demandes = colonne();
+        page.addView(demandes);
+        section("Appareils");
+        appareils = carte();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+        demander("GET", "/api/maison", null);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        visible = false;
+        h.removeCallbacksAndMessages(null);
+    }
+
+    /** Une action, puis l'état du boîtier : on ne montre que ce qu'il confirme. */
+    private void demander(String methode, String chemin, JSONObject corps) {
+        String a = memoire.adresse(), j = memoire.jeton();
+        if (j == null || !Maison.est(a)) {
+            finish();
+            return;
+        }
+        h.removeCallbacksAndMessages(null);
+        new Thread(() -> {
+            String erreur = null;
+            JSONObject r = null;
+            try {
+                if (corps != null) Serveur.demander(a, j, methode, chemin, corps);
+            } catch (Serveur.Refus e) {
+                erreur = e.getMessage();
+            } catch (IOException | RuntimeException e) {
+                erreur = "Le boîtier ne répond pas. Rien n'a changé.";
+            }
+            try {
+                r = Serveur.demander(a, j, "GET", "/api/maison", null);
+            } catch (Serveur.Refus e) {
+                erreur = e.getMessage();
+            } catch (IOException | RuntimeException e) {
+                if (erreur == null) erreur = "Le boîtier ne répond pas.";
+            }
+            JSONObject o = r;
+            String p = erreur;
+            h.post(() -> {
+                if (!visible) return;
+                try {
+                    if (o != null) montrer(o);
+                } catch (JSONException e) {
+                    etat.setText("Réponse illisible.");
+                }
+                montrer(etat, p != null);
+                if (p != null) etat.setText(p);
+                h.postDelayed(() -> demander("GET", "/api/maison", null), p != null && o != null ? 2 * RYTHME : RYTHME); // le temps de lire
+            });
+        }).start();
+    }
+
+    private void agir(String quoi, JSONObject o) {
+        demander("POST", "/api/maison/" + quoi, o);
+    }
+
+    private static JSONObject id(JSONObject o) {
+        return new JSONObject(Collections.singletonMap("id", o.optLong("id")));
+    }
+
+    private void montrer(JSONObject o) throws JSONException {
+        JSONArray l = o.getJSONArray("appareils"), d = o.getJSONArray("demandes");
+        long moi = o.getLong("moi");
+        StringBuilder cle = new StringBuilder(d.toString());
+        for (int i = 0; i < l.length(); i++) cle.append(l.getJSONObject(i).getString("nom")).append(l.getJSONObject(i).getLong("id")).append(etatDe(l.getJSONObject(i), moi)).append('\n');
+        if (cle.toString().equals(affiche)) return; // ne pas bouger sous le doigt
+        affiche = cle.toString();
+        demandes.removeAllViews();
+        for (int i = 0; i < d.length(); i++) {
+            JSONObject x = d.getJSONObject(i);
+            LinearLayout c = colonne(), boutons = ligne();
+            c.setBackground(forme(this, getColor(R.color.carte), 22));
+            c.setPadding(dp(16), dp(14), dp(16), dp(14));
+            c.addView(texte("« " + x.getString("nom") + " » demande à rejoindre", 18, R.color.encre, true));
+            c.addView(note("Accepte seulement si tu le reconnais. Il recevra toutes les alertes."));
+            boutons.addView(pilule("Refuser", R.color.creux, R.color.encre, 17, () -> agir("refuser", id(x))), reste());
+            boutons.addView(new android.view.View(this), dp(10), 1);
+            boutons.addView(pilule("Accepter", R.color.marque, R.color.surMarque, 17, () -> agir("accepter", id(x))), reste());
+            c.addView(boutons, large(10));
+            demandes.addView(c, large(8));
+        }
+        appareils.removeAllViews();
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject x = l.getJSONObject(i);
+            LinearLayout r = ligne(), mots = colonne();
+            mots.addView(texte(x.getString("nom"), 17, R.color.encre, true));
+            mots.addView(note(etatDe(x, moi)));
+            r.addView(mots, reste());
+            r.addView(pilule("Modifier", R.color.creux, R.color.encre, 15, () -> modifier(x, x.optLong("id") == moi)));
+            r.setPadding(0, dp(6), 0, dp(6));
+            appareils.addView(r);
+        }
+    }
+
+    private static String etatDe(JSONObject x, long moi) {
+        boolean boitier = "boitier".equals(x.optString("genre")), ecoute = boitier || x.optInt("ecoute") == 1;
+        String e = !ecoute ? "Reçoit les alertes" : x.isNull("vu") ? "Pas encore démarré" : x.optInt("absent") == 1 ? "⚠️ Ne répond plus" : x.optInt("micro") == 0 ? "⚠️ Micro en panne" : "Écoute";
+        return (x.optLong("id") == moi ? "Ce téléphone · " : boitier ? "Boîtier · " : "") + e;
+    }
+
+    private void modifier(JSONObject x, boolean moi) {
+        LinearLayout c = colonne();
+        c.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText nom = champ(c, "Nom", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        nom.setText(x.optString("nom"));
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setView(c).setNegativeButton("Annuler", null).setPositiveButton("Renommer", (a, i) -> {
+            String n = nom.getText().toString().trim();
+            try {
+                if (!n.isEmpty()) agir("renommer", id(x).put("nom", n));
+            } catch (JSONException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        if (!moi && !"boitier".equals(x.optString("genre"))) d.setNeutralButton("Retirer", (a, i) -> new AlertDialog.Builder(this)
+                .setMessage("Retirer « " + x.optString("nom") + " » ? Il ne recevra plus aucune alerte.").setNegativeButton("Annuler", null)
+                .setPositiveButton("Retirer", (a2, i2) -> agir("retirer", id(x))).show());
+        d.show();
+    }
+}
