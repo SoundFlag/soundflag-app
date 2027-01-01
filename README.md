@@ -22,8 +22,9 @@ SoundFlag s'adresse aux personnes sourdes ou malentendantes, surtout quand elles
 ## Ce qu'elle fait
 
 - **Sept sons** : alarme, sonnette, coups à la porte, bébé, verre cassé, téléphone, chien. Chacun a sa couleur et sa vibration.
+- **Sa propre sonnerie**, avec une version plus pressante pour l'alarme. On peut la couper.
 - **Un choix pour chaque son** : alerte continue, simple notification ou rien. L'alarme ne peut pas être coupée.
-- **La nuit** : seulement l'alarme, le bébé et le verre cassé, aux heures choisies.
+- **La nuit** : aux heures choisies, seuls les sons que tu as gardés préviennent. L'alarme prévient toujours.
 - **Plusieurs téléphones** : « J'ai vu » sur l'un arrête l'alerte sur tous les autres.
 - **Pas de silence trompeur** : l'appli prévient si le boîtier ou le serveur ne répond plus.
 - **Lisible** : gros textes, contrastes forts, mode sombre, et l'appli suit la taille de texte du téléphone.

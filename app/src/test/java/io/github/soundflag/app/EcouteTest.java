@@ -37,7 +37,7 @@ public class EcouteTest {
     @Test
     public void modes() {
         assertEquals("l'alarme ne se coupe jamais", Son.Mode.CONTINU, Son.ALARME.mode(Son.Mode.RIEN, true));
-        assertEquals(Son.Mode.CONTINU, Son.BEBE.mode(Son.Mode.CONTINU, true));
+        assertEquals(Son.Mode.CONTINU, Son.BEBE.mode(Son.Mode.CONTINU, false));
         assertEquals(Son.Mode.RIEN, Son.SONNETTE.mode(Son.Mode.CONTINU, true));
         assertEquals(Son.Mode.SIMPLE, Son.CHIEN.mode(Son.Mode.SIMPLE, false));
         int d = 22 * 60, f = 7 * 60;

@@ -28,7 +28,7 @@ import org.json.JSONObject;
 /** Tourne en permanence : écoute le serveur et tient l'alerte jusqu'à « J'ai vu ». */
 public class EcouteService extends Service {
     static final String VU = "vu", REMONTRER = "remontrer", ESSAI = "essai";
-    static final String BIEN = "À l'écoute";
+    static final String BIEN = "Synchronisé";
     private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3;
     private static final long COUPURE_LONGUE = 5 * 60_000;
 
@@ -63,7 +63,7 @@ public class EcouteService extends Service {
         memoire = new Memoire(this);
         sirene = new Sirene(this, memoire);
         notifs = getSystemService(NotificationManager.class);
-        canal("ecoute", "Écoute en cours", NotificationManager.IMPORTANCE_LOW);
+        canal("ecoute", "État de la connexion", NotificationManager.IMPORTANCE_LOW);
         canal("alerte", "Alertes", NotificationManager.IMPORTANCE_HIGH);
         canal("info", "Sons moins importants", NotificationManager.IMPORTANCE_DEFAULT);
         // Sans cela, le téléphone en veille ne verrait plus qu'une connexion est morte.
@@ -170,7 +170,11 @@ public class EcouteService extends Service {
             JSONObject b = l.getJSONObject(i);
             s.append(b.getBoolean("ok") ? "🟢 " : "🔴 ").append(b.getString("nom")).append(b.getBoolean("ok") ? " entend" : " n'entend pas").append('\n');
         }
-        boitiers = s.toString().trim();
+        String b = s.toString().trim();
+        if (!b.equals(boitiers)) {
+            boitiers = b;
+            notifs.notify(N_ECOUTE, notifEcoute());
+        }
         rafraichir();
     }
 
@@ -182,7 +186,7 @@ public class EcouteService extends Service {
 
     private void alerter(Message m) {
         if (!memoire.ajouter(m)) return;
-        Son.Mode mode = m.son.mode(memoire.mode(m.son), memoire.nuit());
+        Son.Mode mode = m.son.mode(memoire.mode(m.son), memoire.nuit() && !memoire.laNuit(m.son));
         if (mode == Son.Mode.CONTINU && !m.tropVieux(System.currentTimeMillis() / 1000)) {
             List<Message> l = new ArrayList<>(actives);
             l.add(m);
@@ -265,7 +269,10 @@ public class EcouteService extends Service {
     }
 
     private Notification notifEcoute() {
-        return new Notification.Builder(this, "ecoute").setSmallIcon(R.drawable.cloche).setContentTitle(etat)
+        // « À l'écoute » seulement si un boîtier entend vraiment.
+        boolean relie = BIEN.equals(etat), entend = relie && boitiers.contains("🟢");
+        String qui = !relie ? null : boitiers.isEmpty() ? "Aucun boîtier n'écoute" : boitiers.replace("🟢 ", "").replace("🔴 ", "").replace("\n", " · ");
+        return new Notification.Builder(this, "ecoute").setSmallIcon(R.drawable.cloche).setContentTitle(entend ? etat + " et à l'écoute" : etat).setContentText(qui)
                 .setOngoing(true).setShowWhen(false).setContentIntent(ouvrir(AccueilActivity.class)).build();
     }
 

@@ -32,7 +32,7 @@ public class ReglagesActivity extends Ecran {
         LinearLayout c = carte();
         c.addView(note("Le téléphone vibre et l'écran clignote toujours."));
         option(c, "Flash du téléphone", "flash", true, null);
-        option(c, "Sonnerie forte en plus", "sonnerie", false, null);
+        option(c, "Sonnerie SoundFlag", "sonnerie", true, null);
 
         section("Pour chaque son");
         TextView aide = note("Insiste : jusqu'à « J'ai vu ».\nDiscret : une simple notification.");
@@ -46,8 +46,14 @@ public class ReglagesActivity extends Ecran {
         heures.addView(heure("Début", "nuit-debut", Memoire.NUIT_DEBUT), reste());
         heures.addView(new View(this), dp(10), 1);
         heures.addView(heure("Fin", "nuit-fin", Memoire.NUIT_FIN), reste());
-        option(c, "Seulement alarme, bébé et verre cassé", "nuit", false, () -> montrer(heures, memoire.lireOption("nuit", false)));
-        c.addView(heures, large(8));
+        LinearLayout nuit = colonne();
+        nuit.addView(heures, large(4));
+        TextView t = note("Sons qui préviennent aussi la nuit. L'alarme prévient toujours.");
+        t.setPadding(0, dp(12), 0, dp(2));
+        nuit.addView(t);
+        for (Son s : Son.values()) if (s.reglable()) option(nuit, s.nom, "nuit-" + s.cle(), s.laNuit, null);
+        option(c, "Moins d'alertes la nuit", "nuit", false, () -> montrer(nuit, memoire.lireOption("nuit", false)));
+        c.addView(nuit);
 
         section("Serveur");
         c = carte();
@@ -103,14 +109,14 @@ public class ReglagesActivity extends Ecran {
         mots.addView(texte(s.nom, 16, R.color.encre, true));
         if (!s.reglable()) mots.addView(note("Insiste toujours"));
         l.addView(mots, reste());
-        Button sentir = pilule("Sentir", R.color.creux, R.color.encre, 15, () -> {
+        Button essayer = pilule("Essayer", R.color.creux, R.color.encre, 15, () -> {
             if (!EcouteService.actives.isEmpty()) return; // ne jamais couper une vraie alerte
             apercu.demarrer(s);
             h.removeCallbacksAndMessages(null);
             h.postDelayed(this::finApercu, 4000);
         });
-        sentir.setContentDescription("Sentir la vibration : " + s.nom);
-        l.addView(sentir);
+        essayer.setContentDescription("Essayer : " + s.nom);
+        l.addView(essayer);
         c.addView(l);
         if (!s.reglable()) return;
         RadioGroup g = new RadioGroup(this);

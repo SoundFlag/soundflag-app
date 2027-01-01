@@ -21,7 +21,7 @@ enum Son {
     final String nom, image;
     final int couleur, icone;
     final Mode defaut;
-    final boolean laNuit;
+    final boolean laNuit; // au départ ; la personne peut changer
     final long[] vibration; // attente, vibre, attente, vibre… en millisecondes
 
     Son(String nom, int couleur, String image, int icone, Mode defaut, boolean laNuit, long... vibration) {
@@ -48,9 +48,9 @@ enum Son {
         return this != ALARME && this != RETOUR && this != AUTRE;
     }
 
-    Mode mode(Mode choisi, boolean nuit) {
+    Mode mode(Mode choisi, boolean muet) {
         if (this == ALARME) return Mode.CONTINU;
-        return nuit && !laNuit ? Mode.RIEN : choisi;
+        return muet ? Mode.RIEN : choisi;
     }
 
     /** Minutes depuis minuit. La nuit peut passer minuit (22 h à 7 h). */

@@ -66,6 +66,11 @@ final class Memoire {
         p.edit().putInt(nom, valeur).apply();
     }
 
+    /** Ce son prévient-il aussi la nuit ? */
+    boolean laNuit(Son s) {
+        return lireOption("nuit-" + s.cle(), s.laNuit);
+    }
+
     boolean nuit() {
         Calendar c = Calendar.getInstance();
         return lireOption("nuit", false) && Son.dansLaNuit(c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE), lireMinute("nuit-debut", NUIT_DEBUT), lireMinute("nuit-fin", NUIT_FIN));

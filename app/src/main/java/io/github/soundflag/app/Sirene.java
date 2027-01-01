@@ -1,12 +1,12 @@
 package io.github.soundflag.app;
 
 import android.content.Context;
+import android.content.res.AssetFileDescriptor;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
-import android.media.RingtoneManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.VibrationEffect;
@@ -52,7 +52,7 @@ final class Sirene {
         enCours = son;
         vibreur.vibrate(VibrationEffect.createWaveform(son.vibration, 0), ALARME);
         if (memoire.lireOption("flash", true) && flash != null) clignoter.run();
-        if (memoire.lireOption("sonnerie", false)) sonner();
+        if (memoire.lireOption("sonnerie", true)) sonner(son == Son.ALARME ? R.raw.alarme : R.raw.sonnerie);
     }
 
     void arreter() {
@@ -83,17 +83,18 @@ final class Sirene {
         }
     }
 
-    private void sonner() {
+    /** Nos sonneries, au volume du réveil : elles passent même téléphone en silencieux. */
+    private void sonner(int air) {
         MediaPlayer m = new MediaPlayer();
-        try {
+        try (AssetFileDescriptor f = contexte.getResources().openRawResourceFd(air)) {
             m.setAudioAttributes(ALARME);
-            m.setDataSource(contexte, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM));
+            m.setDataSource(f);
             m.setLooping(true);
             m.prepare();
             m.start();
             sonnerie = m;
         } catch (IOException | RuntimeException e) {
-            m.release(); // pas de sonnerie d'alarme choisie sur ce téléphone
+            m.release(); // haut-parleur indisponible : vibration et flash continuent
         }
     }
 }

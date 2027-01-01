@@ -18,6 +18,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.*;
 import org.robolectric.android.controller.ServiceController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowMediaPlayer;
 
 /** L'appli tourne dans un Android simulé : écrans, service, alerte et « J'ai vu ». */
 @RunWith(RobolectricTestRunner.class)
@@ -34,6 +35,13 @@ public class EcransTest {
 
     private static String textes(Activity a) {
         return textes(a.findViewById(android.R.id.content));
+    }
+
+    private static java.util.List<android.widget.Switch> interrupteurs(View v) {
+        java.util.List<android.widget.Switch> l = new java.util.ArrayList<>();
+        if (v instanceof android.widget.Switch) l.add((android.widget.Switch) v);
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) l.addAll(interrupteurs(((ViewGroup) v).getChildAt(i)));
+        return l;
     }
 
     private static Button bouton(View v, String nom) {
@@ -62,8 +70,18 @@ public class EcransTest {
         Activity a = Robolectric.buildActivity(ReglagesActivity.class).setup().get();
         shadowOf(Looper.getMainLooper()).idle();
         assertTrue(textes(a).contains("Verre cassé") && textes(a).contains("Début : 22 h 00") && textes(a).contains("http://127.0.0.1:9"));
-        for (Son s : Son.values()) assertEquals(s.defaut, new Memoire(c).mode(s));
-        bouton(a.findViewById(android.R.id.content), "Sentir").performClick();
+        Memoire m = new Memoire(c);
+        for (Son s : Son.values()) assertEquals(s.defaut, m.mode(s));
+        assertTrue(m.laNuit(Son.BEBE) && !m.laNuit(Son.SONNETTE));
+        android.widget.Switch nuit = null;
+        for (android.widget.Switch s : interrupteurs(a.findViewById(android.R.id.content))) if ("Sonnette".contentEquals(s.getText())) nuit = s;
+        nuit.performClick();
+        assertTrue("la sonnette prévient maintenant la nuit", new Memoire(c).laNuit(Son.SONNETTE));
+        java.util.List<android.media.MediaPlayer> airs = new java.util.ArrayList<>();
+        ShadowMediaPlayer.setMediaInfoProvider(s -> new ShadowMediaPlayer.MediaInfo(3600, 0));
+        ShadowMediaPlayer.setCreateListener((lecteur, ombre) -> airs.add(lecteur));
+        bouton(a.findViewById(android.R.id.content), "Essayer").performClick();
+        assertTrue("la sonnerie joue sans rien régler", airs.size() == 1 && airs.get(0).isPlaying() && airs.get(0).isLooping());
         assertTrue(shadowOf(c.getSystemService(Vibrator.class)).isVibrating());
         assertTrue(textes(Robolectric.buildActivity(AccueilActivity.class).setup().get()).contains("Rien pour l'instant"));
     }
@@ -96,7 +114,9 @@ public class EcransTest {
         m.relier("http://127.0.0.1:" + s.getLocalPort(), "j");
         ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class, new Intent()).create().startCommand(0, 1);
         for (int i = 0; i < 300 && EcouteService.boitiers.isEmpty(); i++) { Thread.sleep(50); shadowOf(Looper.getMainLooper()).idle(); }
-        assertEquals("À l'écoute / 🟢 Salon entend", EcouteService.etat + " / " + EcouteService.boitiers);
+        assertEquals("Synchronisé / 🟢 Salon entend", EcouteService.etat + " / " + EcouteService.boitiers);
+        android.app.Notification n = shadowOf(c.getSystemService(NotificationManager.class)).getNotification(1);
+        assertEquals("Synchronisé et à l'écoute / Salon entend", n.extras.getCharSequence("android.title") + " / " + n.extras.getCharSequence("android.text"));
         assertEquals("seule la sonnette insiste", 1, EcouteService.actives.size());
         assertEquals(6, m.depuis());
         assertTrue(shadowOf(c.getSystemService(Vibrator.class)).isVibrating());
