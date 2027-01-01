@@ -46,6 +46,11 @@ final class Memoire {
         return ecouteIci() && jeton() != null && lireOption("relais", true);
     }
 
+    /** Heures entre deux rappels « l'écoute est en cours », 0 : jamais. */
+    int rappel() {
+        return lireMinute("rappel", 2);
+    }
+
     boolean utile() {
         return jeton() != null || ecouteIci();
     }

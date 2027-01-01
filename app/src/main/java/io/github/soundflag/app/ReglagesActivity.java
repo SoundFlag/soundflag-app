@@ -6,13 +6,9 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.TextView;
 import java.io.IOException;
 import java.util.Locale;
@@ -103,28 +99,7 @@ public class ReglagesActivity extends Ecran {
         l.addView(essayer);
         c.addView(l);
         if (!s.reglable()) return;
-        RadioGroup g = new RadioGroup(this);
-        g.setOrientation(LinearLayout.HORIZONTAL);
-        g.setBackground(forme(this, getColor(R.color.creux), 24));
-        g.setPadding(dp(3), dp(3), dp(3), dp(3));
-        g.setContentDescription(s.nom);
-        for (Son.Mode m : Son.Mode.values()) {
-            RadioButton r = new RadioButton(this);
-            r.setId(View.generateViewId());
-            r.setSaveEnabled(false);
-            r.setText(MODES[m.ordinal()]);
-            r.setTextSize(15);
-            r.setTextColor(getColorStateList(R.color.choix_texte));
-            r.setButtonDrawable(null);
-            r.setBackgroundResource(R.drawable.choix);
-            r.setGravity(Gravity.CENTER);
-            r.setPadding(0, 0, 0, 0);
-            r.setMinHeight(dp(42));
-            g.addView(r, new RadioGroup.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            if (m == memoire.mode(s)) g.check(r.getId());
-            r.setOnClickListener(x -> memoire.mode(s, m));
-        }
-        c.addView(g, large(6));
+        c.addView(choix(s.nom, MODES, memoire.mode(s).ordinal(), n -> memoire.mode(s, Son.Mode.values()[n])), large(6));
     }
 
     private void finApercu() {

@@ -2,13 +2,19 @@ package io.github.soundflag.app;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** « Qui écoute ? » : le micro de ce téléphone, et les appareils qu'il suit. */
 public class OreillesActivity extends Ecran {
+    private static final int[] HEURES = {1, 2, 4, 0};
+    private View limite;
+    private Switch ecoute;
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -18,11 +24,21 @@ public class OreillesActivity extends Ecran {
         section("Ce téléphone");
         LinearLayout c = carte(), plus = colonne();
         boolean[] pret = {false};
-        option(c, "Écouter avec ce téléphone", "ecoute-ici", false, () -> {
-            montrer(plus, memoire.ecouteIci());
-            if (!pret[0]) return; // simple affichage
-            if (memoire.ecouteIci() && !EcouteService.micPermis(this)) autoriserMicro();
-            appliquer();
+        ecoute = option(c, "Écouter avec ce téléphone", "ecoute-ici", false, () -> {
+            boolean oui = memoire.ecouteIci();
+            if (pret[0] && oui) { // rien n'écoute avant l'accord
+                memoire.option("ecoute-ici", false);
+                avertirBatterie(() -> {
+                    memoire.option("ecoute-ici", true);
+                    montrer(plus, true);
+                    appliquer();
+                    if (!EcouteService.micPermis(this)) autoriserMicro();
+                    else if (!sansLimite()) startActivity(demandeVeille());
+                }, () -> ecoute.setChecked(false));
+                return;
+            }
+            montrer(plus, oui);
+            if (pret[0]) appliquer();
         });
         c.addView(note("Le son n'est ni enregistré, ni envoyé : il est reconnu dans le téléphone."));
         c.addView(plus);
@@ -36,6 +52,14 @@ public class OreillesActivity extends Ecran {
         t.setPadding(0, dp(12), 0, dp(2));
         plus.addView(t);
         for (Son s : Son.values()) if (s != Son.ALARME && Detecteur.connait(s)) option(plus, s.nom, "ici-" + s.cle(), true, null);
+        t = note("Me rappeler que l'écoute est en cours, toutes les :");
+        t.setPadding(0, dp(12), 0, dp(6));
+        plus.addView(t);
+        int n = 0;
+        for (int i = 0; i < HEURES.length; i++) if (HEURES[i] == memoire.rappel()) n = i;
+        plus.addView(choix("Rappel de l'écoute", new String[] {"1 h", "2 h", "4 h", "Jamais"}, n, i -> memoire.minute("rappel", HEURES[i])));
+        limite = pilule("Retirer la limite de batterie", R.color.alerteFond, R.color.alerteEncre, 16, () -> startActivity(demandeVeille()));
+        plus.addView(limite, large(12));
         t = note("Pose-le dans la pièce, branché si possible : il use plus de batterie. Il n'entend pas bien dans une poche, ni pendant un appel."
                 + " Après un redémarrage du téléphone, ouvre l'appli pour reprendre l'écoute.");
         t.setPadding(0, dp(10), 0, dp(4));
@@ -59,14 +83,25 @@ public class OreillesActivity extends Ecran {
         pret[0] = true;
     }
 
+    @Override
+    public void onRequestPermissionsResult(int n, String[] noms, int[] reponses) {
+        if (n == MICRO && EcouteService.micPermis(this) && !sansLimite()) startActivity(demandeVeille());
+    }
+
     private void appliquer() {
         if (memoire.utile()) EcouteService.lancer(this, null);
         else stopService(new Intent(this, EcouteService.class));
     }
 
     @Override
+    public void onWindowFocusChanged(boolean devant) {
+        if (devant) ecoute.setChecked(memoire.ecouteIci()); // peut-être arrêtée depuis la notification
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        montrer(limite, !sansLimite());
         EcouteService.lancer(this, null); // le micro vient peut-être d'être autorisé
     }
 }

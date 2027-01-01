@@ -1,7 +1,9 @@
 package io.github.soundflag.app;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -11,6 +13,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -19,9 +22,12 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import java.util.function.IntConsumer;
 
 /** Page qui défile : grand titre, cartes arrondies, gros textes et gros boutons. */
 abstract class Ecran extends Activity {
@@ -198,7 +204,7 @@ abstract class Ecran extends Activity {
     }
 
     @SuppressWarnings("UseSwitchCompatOrMaterialCode")
-    void option(LinearLayout ou, String t, String nom, boolean defaut, Runnable suite) {
+    Switch option(LinearLayout ou, String t, String nom, boolean defaut, Runnable suite) {
         Switch c = new Switch(this);
         c.setText(t);
         c.setTextSize(16);
@@ -218,6 +224,52 @@ abstract class Ecran extends Activity {
         });
         ou.addView(c, large(0));
         if (suite != null) suite.run();
+        return c;
+    }
+
+    /** Un seul choix parmi quelques mots, côte à côte. */
+    RadioGroup choix(String nom, String[] mots, int actuel, IntConsumer action) {
+        RadioGroup g = new RadioGroup(this);
+        g.setOrientation(LinearLayout.HORIZONTAL);
+        g.setBackground(forme(this, getColor(R.color.creux), 24));
+        g.setPadding(dp(3), dp(3), dp(3), dp(3));
+        g.setContentDescription(nom);
+        for (int i = 0; i < mots.length; i++) {
+            int n = i;
+            RadioButton r = new RadioButton(this);
+            r.setId(View.generateViewId());
+            r.setSaveEnabled(false);
+            r.setText(mots[i]);
+            r.setTextSize(15);
+            r.setTextColor(getColorStateList(R.color.choix_texte));
+            r.setButtonDrawable(null);
+            r.setBackgroundResource(R.drawable.choix);
+            r.setGravity(Gravity.CENTER);
+            r.setPadding(0, 0, 0, 0);
+            r.setMinHeight(dp(42));
+            g.addView(r, new RadioGroup.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            if (i == actuel) g.check(r.getId());
+            r.setOnClickListener(x -> action.accept(n));
+        }
+        return g;
+    }
+
+    boolean sansLimite() {
+        return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    @SuppressLint("BatteryLife") // une alerte de sécurité doit arriver même en veille
+    Intent demandeVeille() {
+        return new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()));
+    }
+
+    /** Avant d'écouter : dire ce que cela coûte. */
+    void avertirBatterie(Runnable oui, Runnable non) {
+        new AlertDialog.Builder(this).setTitle("L'écoute use la batterie")
+                .setMessage("Le micro reste allumé en continu. Laisse le téléphone branché si tu peux."
+                        + (sansLimite() ? "" : "\n\nAndroid va ensuite te demander de retirer la limite de batterie. Accepte : sinon, il peut couper l'écoute."))
+                .setPositiveButton("Écouter", (d, i) -> oui.run()).setNegativeButton("Annuler", (d, i) -> non.run())
+                .setOnCancelListener(d -> non.run()).show();
     }
 
     static final int MICRO = 1;

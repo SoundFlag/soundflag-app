@@ -1,7 +1,6 @@
 package io.github.soundflag.app;
 
 import android.Manifest;
-import android.annotation.SuppressLint;
 import android.app.Dialog;
 import android.app.NotificationManager;
 import android.content.Intent;
@@ -13,7 +12,6 @@ import android.graphics.drawable.InsetDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.format.DateUtils;
 import android.view.Gravity;
@@ -65,7 +63,7 @@ public class AccueilActivity extends Ecran {
         vu = bouton("J'ai vu", () -> EcouteService.lancer(this, EcouteService.VU));
         micro = manque("Autoriser le micro", this::autoriserMicro);
         notifications = manque("Autoriser les notifications", this::autoriserNotifications);
-        batterie = manque("Autoriser l'écoute en veille", this::autoriserVeille);
+        batterie = manque("Retirer la limite de batterie", () -> startActivity(demandeVeille()));
         pleinEcran = manque("Autoriser le plein écran", () -> {
             if (Build.VERSION.SDK_INT >= 34) startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, moi()));
         });
@@ -152,11 +150,6 @@ public class AccueilActivity extends Ecran {
         }
     }
 
-    @SuppressLint("BatteryLife") // une alerte de sécurité doit arriver même en veille
-    private void autoriserVeille() {
-        startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, moi()));
-    }
-
     private Uri moi() {
         return Uri.parse("package:" + getPackageName());
     }
@@ -214,7 +207,7 @@ public class AccueilActivity extends Ecran {
         montrer(vu, !EcouteService.actives.isEmpty());
         montrer(micro, memoire.ecouteIci() && !EcouteService.micPermis(this));
         montrer(notifications, !notificationsPermises());
-        montrer(batterie, !getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()));
+        montrer(batterie, !sansLimite());
         montrer(pleinEcran, Build.VERSION.SDK_INT >= 34 && !getSystemService(NotificationManager.class).canUseFullScreenIntent());
 
         historique.removeAllViews();

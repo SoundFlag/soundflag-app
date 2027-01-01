@@ -86,6 +86,14 @@ public class EcransTest {
         EcouteService.fabrique = (x, s) -> { FauxMicro f = new FauxMicro(x, s); micros.add(f); return f; };
     }
 
+    /** Le temps passe, micro en marche. */
+    private static void minutes(FauxMicro f, int n) {
+        for (int i = 0; i < n * 6; i++) {
+            f.suivi.micro(null);
+            shadowOf(Looper.getMainLooper()).idleFor(10, java.util.concurrent.TimeUnit.SECONDS);
+        }
+    }
+
     private String notification() {
         android.app.Notification n = shadowOf(c.getSystemService(NotificationManager.class)).getNotification(1);
         return n.extras.getCharSequence("android.title") + " / " + n.extras.getCharSequence("android.text");
@@ -97,6 +105,10 @@ public class EcransTest {
         assertFalse("jamais d'écoute sans le demander", new Memoire(c).ecouteIci());
         bouton(a.findViewById(android.R.id.content), "Utiliser ce téléphone").performClick();
         Memoire m = new Memoire(c);
+        android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        assertTrue("batterie annoncée avant d'écouter", d.isShowing() && !m.ecouteIci());
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
         assertTrue(m.ecouteIci() && m.utile() && !m.relaie());
 
         // Micro refusé : on le dit, et rien n'écoute.
@@ -132,6 +144,18 @@ public class EcransTest {
         f.suivi.micro(null);
         attendre(() -> shadowOf(n).getNotification(4) == null);
         assertEquals("le même micro continue", 1, micros.size());
+
+        // Rappel toutes les 2 h au départ, réglable, jamais si la personne n'en veut pas.
+        minutes(f, 119);
+        assertNull("pas avant 2 h", shadowOf(n).getNotification(5));
+        minutes(f, 3);
+        assertEquals("Depuis 2 h. Rien n'est enregistré.", shadowOf(n).getNotification(5).extras.getCharSequence("android.text").toString());
+        n.cancel(5);
+        m.minute("rappel", 0);
+        minutes(f, 130);
+        assertNull(shadowOf(n).getNotification(5));
+        service.withIntent(new Intent().setAction(EcouteService.ARRETER)).startCommand(0, 6);
+        assertTrue("« Arrêter l'écoute » arrête tout", !m.ecouteIci() && EcouteService.ici == null && shadowOf(service.get()).isStoppedBySelf());
         service.destroy();
         assertNull(EcouteService.ici);
     }
@@ -204,7 +228,16 @@ public class EcransTest {
     public void quiEcoute() {
         Activity a = Robolectric.buildActivity(OreillesActivity.class).setup().get();
         assertTrue(textes(a).contains("Relier à un serveur") && !textes(a).contains("Prévenir aussi les autres"));
-        assertFalse(interrupteurs(a.findViewById(android.R.id.content)).get(0).isChecked());
+        android.widget.Switch ecoute = interrupteurs(a.findViewById(android.R.id.content)).get(0);
+        assertFalse(ecoute.isChecked());
+        for (int i = 0; i < 2; i++) { // refusé, puis accepté
+            ecoute.performClick();
+            assertFalse("rien avant l'accord", new Memoire(c).ecouteIci());
+            ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(i == 0 ? android.app.AlertDialog.BUTTON_NEGATIVE : android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(i == 1, new Memoire(c).ecouteIci());
+            assertEquals(i == 1, ecoute.isChecked());
+        }
         new Memoire(c).relier("http://127.0.0.1:9", "j");
         new Memoire(c).boitiers(new org.json.JSONArray(java.util.List.of(new org.json.JSONObject(java.util.Map.of("id", 2, "nom", "Salon", "ok", true)))));
         a = Robolectric.buildActivity(OreillesActivity.class).setup().get();

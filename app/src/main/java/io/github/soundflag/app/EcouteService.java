@@ -34,11 +34,11 @@ import org.json.JSONObject;
 
 /** Tourne en permanence : écoute le serveur, le micro si la personne l'a demandé, et tient l'alerte jusqu'à « J'ai vu ». */
 public class EcouteService extends Service {
-    static final String VU = "vu", REMONTRER = "remontrer", ESSAI = "essai";
+    static final String VU = "vu", REMONTRER = "remontrer", ESSAI = "essai", ARRETER = "arreter";
     static final String BIEN = "Synchronisé", SEUL = "Sans serveur";
     /** Micro de ce téléphone : DEBUT, ENTEND, ou le problème. */
     static final String DEBUT = "démarrage", ENTEND = "entend";
-    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4;
+    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5;
     private static final long COUPURE_LONGUE = 5 * 60_000, SOURD_LONG = 30_000;
     private static final long VIE = 45_000; // le serveur dit un appareil absent après 150 s de silence
 
@@ -70,6 +70,7 @@ public class EcouteService extends Service {
     private volatile long dernierTour;
     private volatile String dernierMicro;
     private long numeroLocal;
+    private long debutEcoute, dernierRappel;
     /** Alertes d'ici déjà vues avant que le serveur les ait numérotées. */
     private final Set<Long> vuesIci = new HashSet<>();
     private final ExecutorService vies = Executors.newSingleThreadExecutor(); // un seul à la fois : l'ordre compte
@@ -90,6 +91,7 @@ public class EcouteService extends Service {
         notifs = getSystemService(NotificationManager.class);
         canal("ecoute", "État de la connexion", NotificationManager.IMPORTANCE_LOW);
         canal("alerte", "Alertes", NotificationManager.IMPORTANCE_HIGH);
+        canal("rappel", "Rappel : écoute en cours", NotificationManager.IMPORTANCE_DEFAULT);
         canal("info", "Sons moins importants", NotificationManager.IMPORTANCE_DEFAULT);
         // Sans cela, le téléphone en veille ne verrait plus qu'une connexion est morte.
         eveil = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "soundflag:ecoute");
@@ -119,6 +121,7 @@ public class EcouteService extends Service {
 
     @Override
     public int onStartCommand(Intent i, int drapeaux, int numero) {
+        if (i != null && ARRETER.equals(i.getAction())) memoire.option("ecoute-ici", false);
         boolean permis = micPermis(this), ouvert = false;
         if (memoire.ecouteIci() && permis) try {
             premierPlan(true);
@@ -201,6 +204,9 @@ public class EcouteService extends Service {
         if (Objects.equals(e, ici)) return;
         ici = e;
         h.removeCallbacks(signalerSourd);
+        if (e == null) debutEcoute = 0;
+        else if (debutEcoute == 0 && e.equals(ENTEND)) debutEcoute = dernierRappel = SystemClock.elapsedRealtime();
+        if (!ENTEND.equals(e)) notifs.cancel(N_RAPPEL);
         if (e == null || e.equals(ENTEND)) notifs.cancel(N_SOURD);
         else if (!e.equals(DEBUT)) h.postDelayed(signalerSourd, SOURD_LONG);
         notifs.notify(N_ECOUTE, notifEcoute());
@@ -213,6 +219,17 @@ public class EcouteService extends Service {
             .setContentTitle("⚠️ Ce téléphone n'écoute plus").setContentText("Touche ici pour reprendre l'écoute.")
             .setContentIntent(ouvrir(AccueilActivity.class)).build());
 
+    /** Le micro ne doit jamais rester allumé sans que la personne s'en souvienne. Pas de rappel la nuit, ni pendant une alerte. */
+    private void rappeler() {
+        long t = SystemClock.elapsedRealtime(), heures = memoire.rappel();
+        if (!ENTEND.equals(ici) || heures == 0 || t - dernierRappel < heures * 3_600_000 || memoire.nuit() || !actives.isEmpty()) return;
+        dernierRappel = t;
+        notifs.notify(N_RAPPEL, new Notification.Builder(this, "rappel").setSmallIcon(R.drawable.cloche)
+                .setContentTitle("🎤 L'écoute est toujours en cours").setContentText("Depuis " + (t - debutEcoute) / 3_600_000 + " h. Rien n'est enregistré.")
+                .setAutoCancel(true).setContentIntent(ouvrir(OreillesActivity.class))
+                .addAction(new Notification.Action.Builder(null, "Arrêter l'écoute", service(ARRETER)).build()).build());
+    }
+
     /** Vérifie que le micro avance, et le dit au serveur : les autres comptent sur ce téléphone. */
     private final Runnable vivre = new Runnable() {
         @Override
@@ -223,6 +240,7 @@ public class EcouteService extends Service {
                 changerIci(dernierMicro);
                 return; // changerIci nous rappelle
             }
+            rappeler();
             String a = adresse, j = jeton;
             boolean relaie = memoire.relaie() && ici != null, entend = ENTEND.equals(ici);
             if (j != null && !DEBUT.equals(ici) && (relaie || memoire.lireOption("annonce", false))) {
