@@ -525,7 +525,7 @@ public class EcransTest {
             for (android.widget.Switch s : interrupteurs(a.findViewById(android.R.id.content))) if (nom.contentEquals(s.getContentDescription() != null ? s.getContentDescription() : s.getText())) return s;
             throw new AssertionError(nom);
         };
-        inter.apply("Sonnerie : Sonnette").performClick();
+        inter.apply("Son : Sonnette").performClick();
         assertTrue("coupée pour la sonnette seulement", !m.sonne(Son.SONNETTE) && m.sonne(Son.ALARME));
         Sirene x = new Sirene(c, m, false);
         x.demarrer(Son.SONNETTE);
@@ -535,10 +535,19 @@ public class EcransTest {
         assertEquals(1, airs.size());
         inter.apply("Sonnerie").performClick();
         for (Son s : Son.values()) assertTrue("plus aucun bruit", !m.sonne(s));
-        assertEquals(View.GONE, inter.apply("Sonnerie : Alarme").getVisibility());
+        assertEquals(View.GONE, inter.apply("Son : Alarme").getVisibility());
         x.demarrer(Son.ALARME);
         assertEquals(1, airs.size());
         x.arreter();
+
+        // Le flash se règle de la même façon.
+        inter.apply("Flash : Sonnette").performClick();
+        assertTrue(!m.flashe(Son.SONNETTE) && m.flashe(Son.ALARME));
+        assertEquals("pas de flash pour une notification", View.GONE, inter.apply("Flash : Chien").getVisibility());
+        assertEquals(View.VISIBLE, inter.apply("Flash : " + Son.PORTE.nom).getVisibility());
+        inter.apply("Flash du téléphone").performClick();
+        for (Son s : Son.values()) assertTrue(!m.flashe(s));
+        assertEquals(View.GONE, inter.apply("Flash : Alarme").getVisibility());
 
         // Une simple notification se tait aussi.
         m.option("ecoute-ici", true);
@@ -549,6 +558,47 @@ public class EcransTest {
         EcouteService.rappelerPleinEcran(c, true);
         if (android.os.Build.VERSION.SDK_INT >= 34) assertEquals("rappel-muet", shadowOf(n).getNotification(8).getChannelId());
         service.destroy();
+    }
+
+    @Test
+    public void magasin() {
+        Memoire m = new Memoire(c);
+        m.texte("maj-version", "99.1");
+        m.texte("maj-texte", "• Nouveau");
+        Activity a = Robolectric.buildActivity(ReglagesActivity.class).setup().get();
+        assertNull("aucun magasin", MiseAJour.magasin(c));
+        poserMagasin("zed.komi", "Komi Store", "githubstore", "repo");
+        assertEquals("posé à la main, mais Komi est là", "githubstore://repo/soundflag/soundflag-app", MiseAJour.magasin(c).getDataString());
+        poserMagasin("org.autre", "Autre magasin", "market", "details");
+        c.getPackageManager().setInstallerPackageName(c.getPackageName(), "org.autre");
+        if (android.os.Build.VERSION.SDK_INT >= 30) shadowOf(c.getPackageManager()).setInstallSourceInfo(c.getPackageName(), "org.autre", "org.autre");
+        MiseAJour.montrer(a, m);
+        android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        Button b = d.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+        assertEquals("Ouvrir Autre magasin", b.getText().toString());
+        b.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        Intent i = shadowOf(a).getNextStartedActivity();
+        assertEquals("celui qui l'a installé d'abord", "org.autre market://details?id=" + c.getPackageName(), i.getPackage() + " " + i.getDataString());
+        d.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(shadowOf(a).getNextStartedActivity().getDataString().endsWith("/soundflag-99.1.apk"));
+    }
+
+    private void poserMagasin(String paquet, String nom, String scheme, String hote) {
+        android.content.pm.PackageInfo p = new android.content.pm.PackageInfo();
+        p.packageName = paquet;
+        p.applicationInfo = new android.content.pm.ApplicationInfo();
+        p.applicationInfo.packageName = paquet;
+        p.applicationInfo.nonLocalizedLabel = nom;
+        shadowOf(c.getPackageManager()).installPackage(p);
+        android.content.ComponentName n = new android.content.ComponentName(paquet, paquet + ".Page");
+        shadowOf(c.getPackageManager()).addActivityIfNotPresent(n);
+        android.content.IntentFilter f = new android.content.IntentFilter(Intent.ACTION_VIEW);
+        f.addCategory(Intent.CATEGORY_DEFAULT);
+        f.addDataScheme(scheme);
+        f.addDataAuthority(hote, null);
+        shadowOf(c.getPackageManager()).addIntentFilterForActivity(n, f);
     }
 
     @Test

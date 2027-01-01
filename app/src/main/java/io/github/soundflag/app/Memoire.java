@@ -152,6 +152,10 @@ final class Memoire {
         return lireOption("sonnerie", true) && lireOption("sonne-" + s.cle(), true);
     }
 
+    boolean flashe(Son s) {
+        return lireOption("flash", true) && lireOption("flash-" + s.cle(), true);
+    }
+
     String lireTexte(String nom) {
         return p.getString(nom, "");
     }

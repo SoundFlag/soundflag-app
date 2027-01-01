@@ -64,7 +64,7 @@ final class Sirene {
         arreter();
         enCours = son;
         vibreur.vibrate(VibrationEffect.createWaveform(son.vibration, 0), ALARME);
-        if (memoire.lireOption("flash", true) && flash != null) clignoter.run();
+        if (memoire.flashe(son) && flash != null) clignoter.run();
         if (memoire.sonne(son) && !muet()) sonner(son == Son.ALARME ? R.raw.alarme : R.raw.sonnerie);
     }
 

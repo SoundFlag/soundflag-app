@@ -20,6 +20,13 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- http : accepté seulement pour un serveur de la maison (voir Adresse). -->
+    <queries> <!-- Komi Store, pour lui faire ouvrir la page de SoundFlag -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="githubstore" android:host="repo" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/icone"

@@ -6,7 +6,9 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -77,15 +79,45 @@ final class MiseAJour {
     static void montrer(Activity a, Memoire m) {
         String v = disponible(a, m);
         if (v == null) return;
-        new AlertDialog.Builder(a).setTitle("SoundFlag " + v)
-                .setMessage(m.lireTexte("maj-texte") + "\n\nTu as la version " + installee(a) + ". Tu peux aussi passer par ton magasin d'applis.")
-                .setPositiveButton("Télécharger", (d, i) -> {
-                    try {
-                        a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + PROJET + "/releases/download/v" + v + "/soundflag-" + v + ".apk")));
-                    } catch (ActivityNotFoundException e) {
-                        Toast.makeText(a, "Aucun navigateur sur ce téléphone", Toast.LENGTH_LONG).show();
-                    }
-                }).setNegativeButton("Plus tard", null).show();
+        Intent fichier = voir("https://github.com/" + PROJET + "/releases/download/v" + v + "/soundflag-" + v + ".apk"), magasin = magasin(a);
+        AlertDialog.Builder d = new AlertDialog.Builder(a).setTitle("SoundFlag " + v).setNegativeButton("Plus tard", null);
+        String texte = m.lireTexte("maj-texte") + "\n\nTu as la version " + installee(a) + ". ";
+        if (magasin == null) {
+            d.setMessage(texte + "Télécharge le fichier, ouvre-le, puis touche « Mettre à jour ».").setPositiveButton("Télécharger", (x, i) -> ouvrir(a, fichier));
+        } else {
+            CharSequence nom = a.getPackageManager().resolveActivity(magasin, 0).activityInfo.applicationInfo.loadLabel(a.getPackageManager());
+            d.setMessage(texte + nom + " peut la montrer un peu plus tard.").setPositiveButton("Ouvrir " + nom, (x, i) -> ouvrir(a, magasin))
+                    .setNeutralButton("Télécharger", (x, i) -> ouvrir(a, fichier));
+        }
+        d.show();
+    }
+
+    /** La page de SoundFlag dans le magasin qui l'a installé, sinon dans Komi Store s'il est là, ou null. */
+    static Intent magasin(Context c) {
+        String p = null;
+        try {
+            p = Build.VERSION.SDK_INT >= 30 ? c.getPackageManager().getInstallSourceInfo(c.getPackageName()).getInstallingPackageName() : c.getPackageManager().getInstallerPackageName(c.getPackageName());
+        } catch (PackageManager.NameNotFoundException | IllegalArgumentException e) {
+            // origine inconnue
+        }
+        if (p != null) for (String lien : new String[] {"https://github.com/" + PROJET, "market://details?id=" + c.getPackageName()}) {
+            Intent i = voir(lien).setPackage(p);
+            if (c.getPackageManager().resolveActivity(i, 0) != null) return i;
+        }
+        ResolveInfo komi = c.getPackageManager().resolveActivity(voir("githubstore://repo/" + PROJET), 0);
+        return komi == null ? null : voir("githubstore://repo/" + PROJET).setPackage(komi.activityInfo.packageName);
+    }
+
+    private static Intent voir(String lien) {
+        return new Intent(Intent.ACTION_VIEW, Uri.parse(lien));
+    }
+
+    private static void ouvrir(Activity a, Intent i) {
+        try {
+            a.startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(a, "Aucune appli ne peut l'ouvrir sur ce téléphone", Toast.LENGTH_LONG).show();
+        }
     }
 
     static boolean plusRecente(String a, String b) {

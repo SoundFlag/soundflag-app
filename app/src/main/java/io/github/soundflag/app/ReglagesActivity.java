@@ -16,7 +16,7 @@ import java.util.Locale;
 public class ReglagesActivity extends Ecran {
     private static final String[] MODES = {"Insiste", "Discret", "Rien"}; // ordre de Son.Mode
     private final Handler h = new Handler(Looper.getMainLooper());
-    private final java.util.List<View> sonneries = new java.util.ArrayList<>(); // un réglage par son, caché si tout est coupé
+    private final java.util.List<Runnable> trier = new java.util.ArrayList<>(); // cache, son par son, les réglages sans effet
     private Sirene apercu;
 
     @Override
@@ -31,7 +31,7 @@ public class ReglagesActivity extends Ecran {
         section("Pendant une alerte");
         c = carte();
         c.addView(note("Le téléphone vibre et l'écran clignote toujours."));
-        option(c, "Flash du téléphone", "flash", true, null);
+        option(c, "Flash du téléphone", "flash", true, () -> trier.forEach(Runnable::run));
         LinearLayout son = colonne();
         son.addView(note("Volume de l'alerte. Le son monte petit à petit, très vite pour l'alarme. Ton réglage du téléphone revient après."));
         int v = memoire.lireMinute("volume", 100), n = 0;
@@ -42,9 +42,9 @@ public class ReglagesActivity extends Ecran {
         option(c, "Sonnerie", "sonnerie", true, () -> {
             boolean oui = memoire.lireOption("sonnerie", true);
             montrer(son, oui);
-            for (View x : sonneries) montrer(x, oui);
+            trier.forEach(Runnable::run);
         });
-        c.addView(note("Éteinte : SoundFlag ne fait plus aucun bruit. Allumée : tu peux encore la couper son par son, plus bas."));
+        c.addView(note("Sonnerie éteinte : SoundFlag ne fait plus aucun bruit. Flash et sonnerie se coupent aussi son par son, plus bas."));
         c.addView(son);
 
         section("Pour chaque son");
@@ -146,12 +146,31 @@ public class ReglagesActivity extends Ecran {
         essayer.setContentDescription("Essayer : " + s.nom);
         l.addView(essayer);
         c.addView(l);
-        View sonnerie = option(c, "Avec la sonnerie", "sonne-" + s.cle(), true, null);
-        sonnerie.setContentDescription("Sonnerie : " + s.nom);
-        montrer(sonnerie, memoire.lireOption("sonnerie", true));
-        sonneries.add(sonnerie);
+        LinearLayout deux = ligne();
+        View flash = reglage(deux, "Flash", "flash-", s), son = reglage(deux, "Son", "sonne-", s);
+        c.addView(deux);
+        Runnable t = () -> { // une simple notification n'a pas de flash
+            Son.Mode m = s.mode(memoire.mode(s), false);
+            montrer(flash, m == Son.Mode.CONTINU && memoire.lireOption("flash", true));
+            montrer(son, m != Son.Mode.RIEN && memoire.lireOption("sonnerie", true));
+        };
+        t.run();
+        trier.add(t);
         if (!s.reglable()) return;
-        c.addView(choix(s.nom, MODES, memoire.mode(s).ordinal(), n -> memoire.mode(s, Son.Mode.values()[n])), large(6));
+        c.addView(choix(s.nom, MODES, memoire.mode(s).ordinal(), n -> {
+            memoire.mode(s, Son.Mode.values()[n]);
+            t.run();
+        }), large(6));
+    }
+
+    /** Un réglage de ce son, à côté d'un autre. */
+    private View reglage(LinearLayout ou, String nom, String cle, Son s) {
+        View v = option(ou, nom, cle + s.cle(), true, null);
+        LinearLayout.LayoutParams p = reste();
+        p.setMarginEnd(dp(12));
+        v.setLayoutParams(p);
+        v.setContentDescription(nom + " : " + s.nom);
+        return v;
     }
 
     private void finApercu() {
