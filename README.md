@@ -38,6 +38,7 @@ Le téléphone qui écoute doit être posé dans la pièce, branché si possible
 
 - **Sept sons** : alarme, sonnette, coups à la porte, bébé, verre cassé, téléphone, chien. Chacun a sa couleur et sa vibration.
 - **Il ne se déclenche pas tout seul** : pendant une alerte et 4 secondes après, le téléphone ignore les autres sons. Pendant l'alerte, une alarme qui insiste passe encore, si la sonnerie ne la couvre pas.
+- **Moins de fausses alertes** : une alarme doit durer au moins 6 secondes, pour ne pas confondre avec un micro-ondes. « Fausse alerte » rend un son plus dur à déclencher, et une pause le fait taire un moment. Tout se règle son par son, et on peut revenir à l'alarme dès le premier bip.
 - **Sa propre sonnerie**, avec une version plus pressante pour l'alarme. Elle monte petit à petit, a son propre volume, et sonne même en silencieux. On peut la couper pour tout ou son par son, ou lui faire suivre le silencieux. Coupée, l'appli ne fait plus aucun bruit.
 - **Un choix pour chaque son** : alerte continue, simple notification ou rien. Le flash et la sonnerie se coupent aussi son par son. L'alarme ne peut pas être coupée.
 - **La nuit** : aux heures choisies, seuls les sons que tu as gardés préviennent. L'alarme prévient toujours.
