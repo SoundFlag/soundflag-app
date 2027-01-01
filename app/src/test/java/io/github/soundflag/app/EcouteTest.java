@@ -78,9 +78,12 @@ public class EcouteTest {
         assertEquals(List.of(), d.choisir(n, Detecteur.Bruit.AUCUN, 0));
         n[350] = n[353] = n[391] = .31f;
         assertEquals("le téléphone ne doit pas s'entendre", List.of(), d.choisir(n, Detecteur.Bruit.AUTRE, 0));
-        assertEquals("son vibreur n'est pas un coup à la porte", List.of(Son.ALARME, Son.SONNETTE), d.choisir(n, Detecteur.Bruit.ALERTE, 0));
-        assertEquals(List.of(Son.PORTE), d.choisir(n, Detecteur.Bruit.AUCUN, 9_999));
-        assertEquals(List.of(Son.ALARME, Son.SONNETTE), d.choisir(n, Detecteur.Bruit.AUCUN, 10_000));
+        assertEquals("pendant une alerte, une alarme isolée ne suffit pas", List.of(), d.choisir(n, Detecteur.Bruit.ALERTE, 0));
+        assertEquals(List.of(), d.choisir(n, Detecteur.Bruit.ALERTE, 11_000)); // la première est trop vieille
+        assertEquals(List.of(), d.choisir(n, Detecteur.Bruit.ALERTE, 12_000));
+        assertEquals("elle insiste", List.of(Son.ALARME), d.choisir(n, Detecteur.Bruit.ALERTE, 13_000));
+        assertEquals(List.of(Son.SONNETTE, Son.PORTE), d.choisir(n, Detecteur.Bruit.AUCUN, 22_999));
+        assertEquals(List.of(Son.ALARME), d.choisir(n, Detecteur.Bruit.AUCUN, 23_000));
     }
 
     @Test

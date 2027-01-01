@@ -128,11 +128,23 @@ public class EcransTest {
         f.suivi.entendu(Son.SONNETTE);
         attendre(() -> !EcouteService.actives.isEmpty());
         assertEquals("chien pas choisi, sonnette une seule fois", 1, m.historique().size());
-        assertTrue(f.suivi.alerteEnCours() && shadowOf(c.getSystemService(Vibrator.class)).isVibrating());
+        assertTrue(f.suivi.bruit() == Detecteur.Bruit.ALERTE && shadowOf(c.getSystemService(Vibrator.class)).isVibrating());
+        f.suivi.entendu(Son.VERRE); // notre propre bruit
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1, EcouteService.actives.size());
         service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 3);
         assertTrue(EcouteService.actives.isEmpty() && m.actives().isEmpty());
+        for (Son s : new Son[] {Son.ALARME, Son.SONNETTE}) f.suivi.entendu(s); // la fin de la sonnerie
+        shadowOf(Looper.getMainLooper()).idleFor(3_900, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertTrue("4 s de calme après « J'ai vu »", EcouteService.actives.isEmpty() && f.suivi.bruit() == Detecteur.Bruit.AUTRE);
+        shadowOf(Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertEquals("puis il écoute de nouveau", Detecteur.Bruit.AUCUN, f.suivi.bruit());
+        f.suivi.entendu(Son.PORTE);
+        attendre(() -> EcouteService.actives.size() == 1);
+        service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 3);
         service.withIntent(new Intent().setAction(EcouteService.ESSAI).putExtra("cle", "alarme")).startCommand(0, 4);
         assertTrue("essai sans serveur", EcouteService.actives.get(0).essai);
+        assertEquals("l'essai d'alarme ne déclenche pas une vraie alarme", Detecteur.Bruit.AUTRE, f.suivi.bruit());
         service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 5);
 
         // Micro pris par un appel : signalé après 30 s, puis tout redevient normal.

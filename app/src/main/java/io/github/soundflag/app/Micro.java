@@ -28,7 +28,8 @@ class Micro implements Runnable {
         /** probleme : null si le micro entend. */
         void micro(String probleme);
 
-        boolean alerteEnCours();
+        /** Ce que nos alertes empêchent d'entendre. */
+        Detecteur.Bruit bruit();
     }
 
     static final String BLOQUE = "micro bloqué ou pris par une autre appli";
@@ -123,14 +124,14 @@ class Micro implements Runnable {
     }
 
     private Detecteur.Bruit bruit() {
-        boolean alerte = suivi.alerteEnCours();
+        Detecteur.Bruit nous = suivi.bruit();
         long t = SystemClock.elapsedRealtime();
         for (AudioPlaybackConfiguration p : contexte.getSystemService(AudioManager.class).getActivePlaybackConfigurations()) {
             int u = p.getAudioAttributes().getUsage();
-            boolean reveil = u == AudioAttributes.USAGE_ALARM && !alerte; // pendant notre alerte, c'est notre sonnerie
+            boolean reveil = u == AudioAttributes.USAGE_ALARM && nous == Detecteur.Bruit.AUCUN; // sinon, c'est notre sonnerie
             if (reveil || u == AudioAttributes.USAGE_NOTIFICATION || u == AudioAttributes.USAGE_NOTIFICATION_RINGTONE || u == AudioAttributes.USAGE_NOTIFICATION_EVENT)
                 bruitJusqua = t + APRES_BRUIT;
         }
-        return t < bruitJusqua ? Detecteur.Bruit.AUTRE : alerte ? Detecteur.Bruit.ALERTE : Detecteur.Bruit.AUCUN;
+        return t < bruitJusqua ? Detecteur.Bruit.AUTRE : nous;
     }
 }

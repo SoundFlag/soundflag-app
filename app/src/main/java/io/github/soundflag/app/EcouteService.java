@@ -44,7 +44,7 @@ public class EcouteService extends Service {
     /** Micro de ce téléphone : DEBUT, ENTEND, ou le problème. */
     static final String DEBUT = "démarrage", ENTEND = "entend";
     private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5, N_ARRET = 6, N_DEMANDE = 7, N_ECRAN = 8, N_MAJ = 9;
-    private static final long COUPURE_LONGUE = 5 * 60_000, SOURD_LONG = 30_000;
+    private static final long COUPURE_LONGUE = 5 * 60_000, SOURD_LONG = 30_000, APRES_ALERTE = 4_000;
     private static final long VIE = 45_000; // le serveur dit un appareil absent après 150 s de silence
 
     interface Fabrique {
@@ -56,6 +56,7 @@ public class EcouteService extends Service {
     /** Prévient les écrans ouverts. Fil principal seulement. */
     static final List<Runnable> ecrans = new ArrayList<>();
     static List<Message> actives = Collections.emptyList();
+    private volatile long finAlerte = -APRES_ALERTE; // les téléphones s'entendent encore un instant après l'arrêt
     static String etat = "Arrêté";
     /** Une ligne par boîtier, vide si aucun. */
     static String boitiers = "";
@@ -288,7 +289,7 @@ public class EcouteService extends Service {
                 @Override
                 public void entendu(Son s) {
                     h.post(() -> {
-                        if (micro == moi[0] && memoire.entendIci(s)) entendre(s, false);
+                        if (micro == moi[0] && memoire.entendIci(s) && EcouteService.this.bruit().laisse(s)) entendre(s, false);
                     });
                 }
 
@@ -304,14 +305,22 @@ public class EcouteService extends Service {
                 }
 
                 @Override
-                public boolean alerteEnCours() {
-                    return !actives.isEmpty();
+                public Detecteur.Bruit bruit() {
+                    return EcouteService.this.bruit();
                 }
             });
             new Thread(micro, "micro").start();
         }
         h.removeCallbacks(vivre);
         vivre.run();
+    }
+
+    /** Un téléphone ne doit entendre ni sa propre alerte, ni celle des autres, ni leur fin. */
+    private Detecteur.Bruit bruit() {
+        List<Message> l = actives;
+        for (Message m : l) if (m.son == Son.ALARME) return Detecteur.Bruit.AUTRE;
+        if (!l.isEmpty()) return Detecteur.Bruit.ALERTE;
+        return SystemClock.elapsedRealtime() - finAlerte < APRES_ALERTE ? Detecteur.Bruit.AUTRE : Detecteur.Bruit.AUCUN;
     }
 
     private void arreterMicro() {
@@ -493,8 +502,10 @@ public class EcouteService extends Service {
             else {
                 Message m = Message.lire(o);
                 if (m == null) return;
-                if (m.estVu()) finir(m.jusqua);
-                else if (m.moi) confirmer(m);
+                if (m.estVu()) {
+                    finAlerte = SystemClock.elapsedRealtime(); // même si rien ne sonnait ici, un autre téléphone vient de s'arrêter
+                    finir(m.jusqua);
+                } else if (m.moi) confirmer(m);
                 else alerter(m);
                 memoire.depuis(m.id); // seulement après avoir retenu l'alerte
             }
@@ -598,6 +609,7 @@ public class EcouteService extends Service {
             .setContentIntent(ouvrir(AccueilActivity.class)).build());
 
     private void changerActives(List<Message> l) {
+        if (l.isEmpty()) finAlerte = SystemClock.elapsedRealtime();
         memoire.actives(l);
         actives = l;
         montrer();

@@ -15,10 +15,14 @@ final class Detecteur {
     enum Bruit {
         /** Rien de gênant. */
         AUCUN,
-        /** Notre alerte est en cours : le vibreur peut passer pour un coup ou un téléphone. */
+        /** Une alerte sonne : seule une alarme qui insiste passe. */
         ALERTE,
-        /** Notification, appel ou réveil d'une autre appli : tout ce qu'on entend peut venir de lui. */
-        AUTRE
+        /** Tout ce qu'on entend peut venir d'un téléphone : alarme en cours, alerte qui vient de finir, notification, appel, réveil. */
+        AUTRE;
+
+        boolean laisse(Son s) {
+            return this == AUCUN || this == ALERTE && s == Son.ALARME;
+        }
     }
 
     /** Certitude demandée, puis numéros dans la liste du modèle. */
@@ -34,6 +38,11 @@ final class Detecteur {
         SONS.put(Son.CHIEN, new float[] {.5f, 69, 70});
     }
 
+    /** Le vibreur passe parfois pour une alarme. Une vraie revient : il faut la reconnaître 3 fois en 10 s. */
+    private static final int PREUVES = 3;
+    private static final long DELAI_PREUVES = 10_000;
+
+    private final java.util.ArrayDeque<Long> preuves = new java.util.ArrayDeque<>();
     private final float[] fenetre = new float[FENETRE];
     private final Map<Son, Long> derniers = new EnumMap<>(Son.class);
 
@@ -58,15 +67,21 @@ final class Detecteur {
 
     java.util.List<Son> choisir(float[] notes, Bruit bruit, long maintenant) {
         java.util.List<Son> l = new java.util.ArrayList<>();
-        if (bruit == Bruit.AUTRE) return l;
+        if (bruit != Bruit.ALERTE) preuves.clear();
         for (Map.Entry<Son, float[]> e : SONS.entrySet()) {
             Son s = e.getKey();
             float[] r = e.getValue();
-            if (bruit == Bruit.ALERTE && (s == Son.PORTE || s == Son.TELEPHONE)) continue;
+            if (!bruit.laisse(s)) continue;
             float note = 0;
             for (int i = 1; i < r.length; i++) note = Math.max(note, notes[(int) r[i]]);
             Long avant = derniers.get(s);
             if (note < r[0] || avant != null && maintenant - avant < REPOS) continue;
+            if (bruit == Bruit.ALERTE) {
+                preuves.add(maintenant);
+                while (maintenant - preuves.peek() > DELAI_PREUVES) preuves.remove();
+                if (preuves.size() < PREUVES) continue;
+                preuves.clear();
+            }
             derniers.put(s, maintenant);
             l.add(s);
         }
