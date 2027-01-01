@@ -134,7 +134,7 @@ public class GererActivity extends Ecran {
 
     private static String etatDe(JSONObject x, long moi) {
         boolean boitier = "boitier".equals(x.optString("genre")), ecoute = boitier || x.optInt("ecoute") == 1;
-        String e = !ecoute ? "Reçoit les alertes" : x.isNull("vu") ? "Pas encore démarré" : x.optInt("absent") == 1 ? "⚠️ Ne répond plus" : x.optInt("micro") == 0 ? "⚠️ Micro en panne" : "Écoute";
+        String e = x.optInt("passif") == 1 ? "Sans micro, relie les téléphones" : !ecoute ? "Reçoit les alertes" : x.isNull("vu") ? "Pas encore démarré" : x.optInt("absent") == 1 ? "⚠️ Ne répond plus" : x.optInt("micro") == 0 ? "⚠️ Micro en panne" : "Écoute";
         return (x.optLong("id") == moi ? "Ce téléphone · " : boitier ? "Boîtier · " : "") + e;
     }
 

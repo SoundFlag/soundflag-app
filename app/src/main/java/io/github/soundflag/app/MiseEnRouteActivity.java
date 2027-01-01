@@ -237,7 +237,7 @@ public class MiseEnRouteActivity extends Ecran {
             h.post(() -> {
                 if (moi != tour || isDestroyed()) return;
                 memoire.retenirHote();
-                nouvelle("✅ C'est prêt", "Le boîtier est sur ton Wi-Fi. Il écoute la maison dès que son micro est branché.");
+                nouvelle("✅ C'est prêt", "Le boîtier est sur ton Wi-Fi. Avec un micro, il écoute la maison. Sans micro, il relie les téléphones : choisis lequel écoute dans « Qui écoute ? ».");
                 etape.addView(pilule("Continuer", R.color.marque, R.color.surMarque, 18, this::commencer), large(14));
             });
         }).start();
