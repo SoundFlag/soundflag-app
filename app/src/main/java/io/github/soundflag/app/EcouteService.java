@@ -62,6 +62,8 @@ public class EcouteService extends Service {
     /** null si ce téléphone n'écoute pas. */
     static String ici;
 
+    /** Joint par le relais : on regarde souvent si le boîtier est de nouveau là, et on le cherche plus rarement. */
+    private static final long RETOUR = 60_000, RECHERCHE_RARE = 600_000;
     private static EcouteService enCours;
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -74,7 +76,7 @@ public class EcouteService extends Service {
     private boolean coupe;
     private ConnectivityManager.NetworkCallback reseau, wifi;
     private Recherche recherche;
-    private long derniereRecherche = -60_000;
+    private long derniereRecherche = -RECHERCHE_RARE;
     private Micro micro;
     private volatile long dernierTour;
     private volatile String dernierMicro;
@@ -102,7 +104,7 @@ public class EcouteService extends Service {
             return;
         }
         canal(n, "ecoute", "État de la connexion", NotificationManager.IMPORTANCE_LOW);
-        n.notify(N_ARRET, permanente(c, R.drawable.cloche, "⚠️ SoundFlag ne te prévient pas", "Ce téléphone n'écoute pas · Pas relié à un serveur"));
+        n.notify(N_ARRET, permanente(c, R.drawable.oreille, "⚠️ SoundFlag : ne te prévient pas", "Ce téléphone n'écoute pas · Pas relié à un serveur"));
     }
 
     private static Notification permanente(Context c, int icone, String titre, String texte) {
@@ -142,9 +144,9 @@ public class EcouteService extends Service {
             @Override
             public void onAvailable(Network n) {
                 h.post(() -> {
-                    derniereRecherche = -60_000;
+                    derniereRecherche = -RECHERCHE_RARE;
                     Fil f = fil;
-                    if (f != null && Maison.est(adresse) && !BIEN.equals(etat)) new Thread(f::rebrancher).start();
+                    if (f != null && Maison.est(adresse) && (!BIEN.equals(etat) || Maison.parRelais(adresse))) new Thread(f::rebrancher).start();
                 });
             }
         };
@@ -263,8 +265,8 @@ public class EcouteService extends Service {
         rafraichir();
     }
 
-    private final Runnable signalerSourd = () -> notifs.notify(N_SOURD, new Notification.Builder(this, "info").setSmallIcon(R.drawable.cloche)
-            .setContentTitle("⚠️ Ce téléphone n'écoute plus").setContentText("Touche ici pour reprendre l'écoute.")
+    private final Runnable signalerSourd = () -> notifs.notify(N_SOURD, new Notification.Builder(this, "info").setSmallIcon(R.drawable.oreille)
+            .setContentTitle("⚠️ SoundFlag : ce téléphone n'écoute plus").setContentText("Touche ici pour reprendre l'écoute.")
             .setContentIntent(ouvrir(AccueilActivity.class)).build());
 
     /** Le micro ne doit jamais rester allumé sans que la personne s'en souvienne. Pas de rappel la nuit, ni pendant une alerte. */
@@ -272,8 +274,8 @@ public class EcouteService extends Service {
         long t = SystemClock.elapsedRealtime(), heures = memoire.rappel();
         if (!ENTEND.equals(ici) || heures == 0 || t - dernierRappel < heures * 3_600_000 || memoire.nuit() || !actives.isEmpty()) return;
         dernierRappel = t;
-        notifs.notify(N_RAPPEL, new Notification.Builder(this, "rappel").setSmallIcon(R.drawable.cloche)
-                .setContentTitle("🎤 L'écoute est toujours en cours").setContentText("Depuis " + (t - debutEcoute) / 3_600_000 + " h. Rien n'est enregistré.")
+        notifs.notify(N_RAPPEL, new Notification.Builder(this, "rappel").setSmallIcon(R.drawable.oreille)
+                .setContentTitle("🎤 SoundFlag : toujours à l'écoute").setContentText("Depuis " + (t - debutEcoute) / 3_600_000 + " h. Rien n'est enregistré.")
                 .setAutoCancel(true).setContentIntent(ouvrir(OreillesActivity.class))
                 .addAction(new Notification.Action.Builder(null, "Arrêter l'écoute", service(ARRETER)).build()).build());
     }
@@ -356,6 +358,8 @@ public class EcouteService extends Service {
                     surveiller(probleme != null);
                     if (probleme == null && !BIEN.equals(etat)) memoire.retenirHote();
                     changerEtat(probleme == null ? BIEN : probleme);
+                    if (!Maison.parRelais(a)) h.removeCallbacks(revenir);
+                    else if (!h.hasCallbacks(revenir)) h.postDelayed(revenir, RETOUR);
                 });
             }
 
@@ -368,6 +372,22 @@ public class EcouteService extends Service {
         });
         new Thread(fil, "ecoute").start();
     }
+
+    /** De retour à la maison : on repasse en direct. */
+    private final Runnable revenir = () -> {
+        String a = adresse, j = jeton;
+        Fil f = fil;
+        if (f == null || j == null || !Maison.parRelais(a)) return;
+        new Thread(() -> {
+            if (Maison.estIci(a, j)) f.rebrancher();
+            else h.post(() -> {
+                if (!j.equals(jeton)) return;
+                if (SystemClock.elapsedRealtime() - derniereRecherche > RECHERCHE_RARE) retrouver(a);
+                h.removeCallbacks(this.revenir);
+                h.postDelayed(this.revenir, RETOUR);
+            });
+        }, "retour").start();
+    };
 
     /** La box a pu donner une autre adresse au boîtier. Une recherche par minute au plus, et seulement en Wi-Fi. */
     private void retrouver(String a) {
@@ -394,6 +414,7 @@ public class EcouteService extends Service {
                 memoire.depuis(o.getLong("dernier"));
                 memoire.option("gerant", o.optBoolean("gerant"));
             }
+            else if ("relais".equals(type)) memoire.relais(o.isNull("hote") ? null : Maison.verifierRelais(o.getString("hote")));
             else if ("boitiers".equals(type)) montrerBoitiers(o.getJSONArray("liste"));
             else if ("lieu".equals(type)) {
                 memoire.lieu(o.getBoolean("dehors"), o.optString("ou"));
@@ -418,8 +439,8 @@ public class EcouteService extends Service {
         boolean maison = Maison.est(adresse);
         if (maison && !memoire.gerant()) return;
         PendingIntent page = maison ? ouvrir(GererActivity.class) : PendingIntent.getActivity(this, 0, new Intent(Intent.ACTION_VIEW, Uri.parse(adresse)), PendingIntent.FLAG_IMMUTABLE);
-        notifs.notify(N_DEMANDE, new Notification.Builder(this, "info").setSmallIcon(R.drawable.cloche)
-                .setContentTitle("📱 « " + nom + " » demande à rejoindre").setContentText(maison ? "Touche ici pour accepter ou refuser." : "Touche ici pour accepter ou refuser sur la page de gestion.")
+        notifs.notify(N_DEMANDE, new Notification.Builder(this, "info").setSmallIcon(R.drawable.oreille)
+                .setContentTitle("📱 SoundFlag : « " + nom + " » demande à rejoindre").setContentText(maison ? "Touche ici pour accepter ou refuser." : "Touche ici pour accepter ou refuser sur la page de gestion.")
                 .setAutoCancel(true).setContentIntent(page).build());
     }
 
@@ -486,7 +507,7 @@ public class EcouteService extends Service {
             l.sort((x, y) -> x.son != y.son ? x.son.compareTo(y.son) : Long.compare(y.heure, x.heure));
             changerActives(l);
         } else if (mode != Son.Mode.RIEN) {
-            notifs.notify("son", (int) m.id, new Notification.Builder(this, "info").setSmallIcon(R.drawable.cloche)
+            notifs.notify("son", (int) m.id, new Notification.Builder(this, "info").setSmallIcon(R.drawable.oreille)
                     .setContentTitle(m.son.image + " " + m.titre).setContentText(detail(m))
                     .setAutoCancel(true).setContentIntent(ouvrir(AccueilActivity.class)).build());
         }
@@ -502,8 +523,8 @@ public class EcouteService extends Service {
         else notifs.cancel(N_COUPE);
     }
 
-    private final Runnable signalerCoupure = () -> notifs.notify(N_COUPE, new Notification.Builder(this, "info").setSmallIcon(R.drawable.cloche)
-            .setContentTitle(Maison.est(adresse) ? "⚠️ Pas relié à la maison" : "⚠️ Plus de liaison avec le serveur")
+    private final Runnable signalerCoupure = () -> notifs.notify(N_COUPE, new Notification.Builder(this, "info").setSmallIcon(R.drawable.oreille)
+            .setContentTitle(Maison.est(adresse) ? "⚠️ SoundFlag : pas relié à la maison" : "⚠️ SoundFlag : plus de liaison avec le serveur")
             .setContentText(Maison.est(adresse) ? "Les alertes n'arrivent plus ici. À la maison, vérifie le Wi-Fi et le boîtier." : "Les alertes n'arrivent plus sur ce téléphone.")
             .setContentIntent(ouvrir(AccueilActivity.class)).build());
 
@@ -521,7 +542,7 @@ public class EcouteService extends Service {
         } else {
             Message m = actives.get(0);
             sirene.demarrer(m.son);
-            notifs.notify(N_ALERTE, new Notification.Builder(this, "alerte").setSmallIcon(R.drawable.cloche)
+            notifs.notify(N_ALERTE, new Notification.Builder(this, "alerte").setSmallIcon(R.drawable.oreille)
                     .setContentTitle(m.son.image + " " + m.titre).setContentText(detail(m))
                     .setCategory(Notification.CATEGORY_ALARM).setColor(m.son.couleur).setOngoing(true)
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -576,18 +597,19 @@ public class EcouteService extends Service {
         // « À l'écoute » seulement si quelqu'un entend vraiment.
         String o = oreilles();
         boolean seul = SEUL.equals(etat), entend = o.contains("🟢"), personne = !entend && !DEBUT.equals(ici) && (seul || BIEN.equals(etat));
-        String titre = Fil.HORS.equals(etat) && !entend ? "⚠️ " + etat : personne ? "⚠️ Personne n'écoute" : !entend ? etat : seul ? "À l'écoute" : etat + " et à l'écoute";
+        String dit = personne ? "personne n'écoute" : seul && entend ? "à l'écoute" : etat.substring(0, 1).toLowerCase(java.util.Locale.ROOT) + etat.substring(1) + (entend ? " et à l'écoute" : "");
+        String titre = (personne || Fil.HORS.equals(etat) && !entend ? "⚠️ " : "") + "SoundFlag : " + dit;
         List<String> l = new ArrayList<>();
         String ou = memoire.ou();
-        boolean hors = Fil.HORS.equals(etat), chezSoi = ou.equals("maison") || memoire.maison() && BIEN.equals(etat);
+        boolean hors = Fil.HORS.equals(etat), chezSoi = ou.equals("maison") && !hors;
         if (hors) l.add("Les alertes de la maison n'arrivent pas ici");
         if (chezSoi) l.add("Tu es à la maison");
-        if (ou.equals("dehors")) l.add("Tu es dehors : simple notification, sauf pour l'alarme");
+        if (ou.equals("dehors") && !hors) l.add("Tu es dehors : simple notification, sauf pour l'alarme");
         if (!o.isEmpty()) l.add(o.replaceAll("(🟢|🟡|🔴) ", "").replace("\n", " · "));
         if (ici == null) l.add("Ce téléphone n'écoute pas");
         if (seul) l.add("Pas relié à un serveur");
         else if (personne) l.add(etat);
-        return permanente(this, ou.equals("dehors") ? R.drawable.ic_dehors : chezSoi ? R.drawable.ic_maison : R.drawable.cloche, titre, String.join(" · ", l));
+        return permanente(this, ou.equals("dehors") && !hors ? R.drawable.ic_dehors : chezSoi ? R.drawable.ic_maison : R.drawable.oreille, titre, String.join(" · ", l));
     }
 
     /** Une ligne par appareil qui écoute : ce téléphone, puis les autres si le serveur répond. */

@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config;
 public class MaisonTest {
     private final Context c = RuntimeEnvironment.getApplication();
     private final Memoire m = new Memoire(c);
-    private Process boitier;
+    private Process boitier, relais;
     private int port;
     private boolean wifi;
     private File base;
@@ -54,8 +54,9 @@ public class MaisonTest {
 
     @After
     public void arreter() throws Exception {
+        if (relais != null) { relais.destroy(); relais.waitFor(); }
         if (boitier != null) { boitier.destroy(); boitier.waitFor(); }
-        for (String s : new String[] {"", "-wal", "-shm", ".log", ".nm"}) if (base != null) new File(base.getPath() + s).delete();
+        for (String s : new String[] {"", "-wal", "-shm", ".log", ".nm", ".relais"}) if (base != null) new File(base.getPath() + s).delete();
     }
 
     private String hote() { return "http://127.0.0.1:" + port; }
@@ -146,7 +147,7 @@ public class MaisonTest {
         attendre(() -> Fil.HORS.equals(EcouteService.etat));
         accueil = Robolectric.buildActivity(AccueilActivity.class).setup().get();
         assertTrue(textes(accueil), textes(accueil).contains("Pas relié à la maison") && textes(accueil).contains("Tu ne recevras pas d'alerte."));
-        assertTrue(shadowOf(n).getNotification(1).extras.getCharSequence("android.title").toString().contains("Pas relié à la maison"));
+        assertTrue(shadowOf(n).getNotification(1).extras.getCharSequence("android.title").toString().contains("SoundFlag : pas relié à la maison"));
         lancer(System.getenv("SOUNDFLAG_BOITIER"));
         assertEquals(m.adresse(), Maison.saluer(hote()).adresse);
         Maison.hote(m.adresse(), hote());
@@ -190,6 +191,113 @@ public class MaisonTest {
         attendre(() -> textes(a).contains("C'est prêt"));
         assertEquals(hote(), c.getSharedPreferences("alerte", 0).getString("hote", null));
         for (Object v : c.getSharedPreferences("alerte", 0).getAll().values()) assertFalse("mot de passe jamais gardé", v.toString().contains("bon mot"));
+    }
+
+    private static final String CODE = "code-du-relais-pour-essais";
+
+    private void lancerRelais(int p) throws Exception {
+        ProcessBuilder b = new ProcessBuilder("node", "--no-warnings", "relais.mjs").directory(new File(System.getenv("SOUNDFLAG_BOITIER"), "relais")).redirectErrorStream(true).redirectOutput(new File(base.getPath() + ".relais"));
+        b.environment().putAll(java.util.Map.of("PORT", "" + p, "ACCES", CODE));
+        relais = b.start();
+        attendre(() -> { try (java.net.Socket s = new java.net.Socket("127.0.0.1", p)) { return true; } catch (java.io.IOException e) { return false; } });
+    }
+
+    private void reseauChange() throws Exception {
+        new Thread(() -> { for (android.net.ConnectivityManager.NetworkCallback r : shadowOf(c.getSystemService(android.net.ConnectivityManager.class)).getNetworkCallbacks()) r.onAvailable(null); }).start();
+        debloquer();
+    }
+
+    /** Ici, contrairement à Android, Java attend le prochain message avant de couper une connexion : on en provoque un. */
+    private void debloquer() throws Exception {
+        Thread.sleep(500);
+        long moi = Serveur.demander(m.adresse(), m.jeton(), "GET", "/api/maison", null).getLong("moi");
+        Serveur.demander(m.adresse(), m.jeton(), "POST", "/api/maison/renommer", new JSONObject().put("id", moi).put("nom", "Léa"));
+    }
+
+    private static void confirmer(String bouton) {
+        android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        for (int i : new int[] {-1, -2, -3}) if (d.getButton(i) != null && bouton.contentEquals(d.getButton(i).getText())) { d.getButton(i).performClick(); shadowOf(Looper.getMainLooper()).idle(); return; }
+        fail(bouton);
+    }
+
+    /** Relais ajouté après coup, départ de la maison, panne du relais, retour à la maison. */
+    @Test(timeout = 120000)
+    public void relais() throws Exception {
+        relier();
+        ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class, new Intent()).create().startCommand(0, 1);
+        attendre(() -> EcouteService.BIEN.equals(EcouteService.etat) && m.gerant());
+        String a = m.adresse();
+        assertNull("aucun relais par défaut", Maison.relais(a));
+        int p;
+        try (java.net.ServerSocket s = new java.net.ServerSocket(0)) { p = s.getLocalPort(); }
+        lancerRelais(p);
+        ActivityController<GererActivity> g = Robolectric.buildActivity(GererActivity.class).setup();
+        attendre(() -> textes(g.get()).contains("Pas de relais"));
+        for (String code : new String[] {"mauvais-code-de-vingt-lettres", CODE}) {
+            toucher(g.get(), "Ajouter un relais");
+            premier(org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView()).setText("http://127.0.0.1:" + p + "/#" + code);
+            confirmer("Enregistrer");
+            attendre(() -> textes(g.get()).contains(code.equals(CODE) ? "Relais branché" : "Code du relais refusé."));
+        }
+        g.stop();
+        attendre(() -> Maison.relais(a) != null);
+        assertFalse("à la maison, toujours en direct", Maison.parRelais(a));
+        for (Object v : c.getSharedPreferences("alerte", 0).getAll().values()) assertFalse("le code du relais ne reste pas ici", v.toString().contains(CODE));
+
+        // Parti de la maison : le boîtier ne répond plus en direct.
+        Maison.hote(a, "http://127.0.0.1:1");
+        reseauChange();
+        attendre(() -> Maison.parRelais(a) && EcouteService.BIEN.equals(EcouteService.etat));
+        attendre(() -> m.ou().equals("?"));
+        Activity accueil = Robolectric.buildActivity(AccueilActivity.class).setup().get();
+        assertTrue(textes(accueil), textes(accueil).contains("Je suis dehors") && !textes(accueil).contains("Pas relié"));
+        service.withIntent(new Intent().setAction(EcouteService.ESSAI).putExtra("cle", "sonnette")).startCommand(0, 2);
+        attendre(() -> EcouteService.actives.size() == 1);
+        service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 3);
+        service.withIntent(new Intent().setAction(EcouteService.LIEU)).startCommand(0, 4);
+        attendre(m::dehors);
+
+        // Relais en panne : on le dit. Il revient : tout repart.
+        relais.destroy();
+        relais.waitFor();
+        attendre(() -> Fil.HORS.equals(EcouteService.etat));
+        accueil = Robolectric.buildActivity(AccueilActivity.class).setup().get();
+        assertTrue(textes(accueil), textes(accueil).contains("Tu ne recevras pas d'alerte."));
+        lancerRelais(p);
+        attendre(() -> EcouteService.BIEN.equals(EcouteService.etat));
+
+        // De retour, sans que le réseau change : en direct, tout seul. « Je suis dehors » s'éteint.
+        Maison.hote(a, hote());
+        shadowOf(Looper.getMainLooper()).idleFor(61, java.util.concurrent.TimeUnit.SECONDS);
+        debloquer();
+        attendre(() -> !Maison.parRelais(a) && EcouteService.BIEN.equals(EcouteService.etat));
+        attendre(() -> m.ou().equals("maison") && !m.dehors());
+
+        // Un autre appareil a pris l'adresse du boîtier : il ne trompe pas, on passe par le relais.
+        java.net.ServerSocket faux = new java.net.ServerSocket(0);
+        new Thread(() -> {
+            while (true) try (java.net.Socket x = faux.accept()) {
+                x.getInputStream().read(new byte[8192]);
+                x.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 12\r\nConnection: close\r\n\r\n{\"m\":\"faux\"}".getBytes());
+            } catch (java.io.IOException e) {
+                if (faux.isClosed()) return;
+            }
+        }).start();
+        Maison.hote(a, "http://127.0.0.1:" + faux.getLocalPort());
+        assertNotNull("même avant que le fil s'en rende compte", Serveur.demander(a, m.jeton(), "GET", "/api/maison", null));
+        reseauChange();
+        attendre(() -> Maison.parRelais(a) && EcouteService.BIEN.equals(EcouteService.etat));
+        faux.close();
+
+        // Relais enlevé : ce téléphone l'apprend aussi.
+        Maison.hote(a, hote());
+        reseauChange();
+        attendre(() -> !Maison.parRelais(a) && EcouteService.BIEN.equals(EcouteService.etat));
+        Serveur.demander(a, m.jeton(), "POST", "/api/maison/relais", new JSONObject().put("lien", ""));
+        attendre(() -> Maison.relais(a) == null);
+        service.destroy();
+        for (String s : new String[] {"ftp://x/b/" + "0".repeat(32), "http://8.8.8.8/b/" + "0".repeat(32), "https://x.org/b/zz", "https://x.org"}) assertNull(s, Maison.verifierRelais(s));
+        assertNotNull(Maison.verifierRelais("https://x.org/b/" + "0".repeat(32)));
     }
 
     private String lire() {

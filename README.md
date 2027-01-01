@@ -75,7 +75,8 @@ Empreinte SHA-256 du certificat de signature, à comparer avec `apksigner verify
 - **Le micro ne sert que si tu le demandes**, et tu peux le couper à tout moment.
 - **Le son ne quitte jamais le téléphone.** Il est analysé sur place, environ une seconde à la fois, puis oublié. Rien n'est enregistré.
 - Sans serveur, l'appli n'envoie rien du tout. Avec un serveur, elle lui envoie le nom du téléphone, le nom du son reconnu (« Sonnette »), l'état de l'écoute, tes « J'ai vu », et si tu es en Wi-Fi ou en réseau mobile. Jamais de son, jamais de position. Pour savoir si tu es à la maison, le serveur compare les connexions internet des téléphones, sans les enregistrer.
-- Elle ne parle qu'au serveur que tu as choisi. Aucune adresse n'est fournie par défaut.
+- Avec un relais, les messages entre les téléphones et le boîtier passent par internet, chiffrés : le relais ne peut pas les lire. Il voit les adresses internet, les heures de connexion et la taille des messages.
+- Elle ne parle qu'au boîtier, au relais ou au serveur que tu as choisis. Aucune adresse n'est fournie par défaut.
 
 | Autorisation | Pourquoi |
 |---|---|

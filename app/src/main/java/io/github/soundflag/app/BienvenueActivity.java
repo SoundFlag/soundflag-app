@@ -17,7 +17,7 @@ public class BienvenueActivity extends Ecran {
                     if (EcouteService.micPermis(this)) commencer();
                     else autoriserMicro();
                 }, () -> { }));
-        choix("Avec un boîtier", "Le boîtier écoute la maison et prévient tes téléphones sur le Wi-Fi. Ni compte, ni internet. Hors de la maison, tu ne reçois rien.",
+        choix("Avec un boîtier", "Le boîtier écoute la maison et prévient tes téléphones sur le Wi-Fi. Ni compte, ni internet. Hors de la maison, il faut ajouter un relais.",
                 "Ajouter un boîtier", () -> startActivity(new Intent(this, MaisonActivity.class)));
         choix("Avec un serveur", "Pour être prévenu aussi hors de la maison. Il faut un serveur déjà installé.",
                 "Relier à un serveur", () -> startActivity(new Intent(this, RelierActivity.class)));

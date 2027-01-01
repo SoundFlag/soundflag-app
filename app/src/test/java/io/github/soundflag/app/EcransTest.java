@@ -114,12 +114,12 @@ public class EcransTest {
 
         // Micro refusé : on le dit, et rien n'écoute.
         ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class, new Intent()).create().startCommand(0, 1);
-        assertEquals("⚠️ Personne n'écoute / Ce téléphone : micro non autorisé · Pas relié à un serveur", notification());
+        assertEquals("⚠️ SoundFlag : personne n'écoute / Ce téléphone : micro non autorisé · Pas relié à un serveur", notification());
         assertTrue(micros.isEmpty());
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
         service.startCommand(0, 2);
         attendre(() -> EcouteService.ENTEND.equals(EcouteService.ici));
-        assertEquals("À l'écoute / Ce téléphone entend · Pas relié à un serveur", notification());
+        assertEquals("SoundFlag : à l'écoute / Ce téléphone entend · Pas relié à un serveur", notification());
 
         m.option("ici-chien", false);
         FauxMicro f = micros.get(0);
@@ -165,7 +165,7 @@ public class EcransTest {
         assertNull(EcouteService.ici);
         for (int i = 0; i < 2; i++) {
             android.app.Notification arret = shadowOf(n).getNotification(6);
-            assertEquals("⚠️ SoundFlag ne te prévient pas", arret.extras.getCharSequence("android.title").toString());
+            assertEquals("⚠️ SoundFlag : ne te prévient pas", arret.extras.getCharSequence("android.title").toString());
             assertTrue((arret.flags & android.app.Notification.FLAG_ONGOING_EVENT) != 0 && arret.deleteIntent != null);
             n.cancel(6);
             new DemarrageReceiver().onReceive(c, new Intent());
@@ -206,7 +206,7 @@ public class EcransTest {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
         ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class, new Intent()).create().startCommand(0, 1);
         attendre(() -> !EcouteService.boitiers.isEmpty() && EcouteService.ENTEND.equals(EcouteService.ici));
-        assertEquals("Synchronisé et à l'écoute / Ce téléphone entend · Bob entend", notification());
+        assertEquals("SoundFlag : synchronisé et à l'écoute / Ce téléphone entend · Bob entend", notification());
         attendre(() -> demandes.stream().anyMatch(d -> d.startsWith("/api/vivant") && d.contains("\"ecoute\":true") && d.contains("\"micro\":true")));
         demandes.clear();
 
@@ -381,7 +381,7 @@ public class EcransTest {
         for (int i = 0; i < 300 && EcouteService.boitiers.isEmpty(); i++) { Thread.sleep(50); shadowOf(Looper.getMainLooper()).idle(); }
         assertEquals("Synchronisé / 🟢 Salon entend", EcouteService.etat + " / " + EcouteService.boitiers);
         android.app.Notification n = shadowOf(c.getSystemService(NotificationManager.class)).getNotification(1);
-        assertEquals("Synchronisé et à l'écoute / Salon entend · Ce téléphone n'écoute pas", n.extras.getCharSequence("android.title") + " / " + n.extras.getCharSequence("android.text"));
+        assertEquals("SoundFlag : synchronisé et à l'écoute / Salon entend · Ce téléphone n'écoute pas", n.extras.getCharSequence("android.title") + " / " + n.extras.getCharSequence("android.text"));
         assertEquals("seule la sonnette insiste", 1, EcouteService.actives.size());
         assertEquals(6, m.depuis());
         assertTrue(shadowOf(c.getSystemService(Vibrator.class)).isVibrating());

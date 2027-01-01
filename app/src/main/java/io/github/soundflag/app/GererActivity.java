@@ -18,9 +18,9 @@ import org.json.JSONObject;
 public class GererActivity extends Ecran {
     private static final long RYTHME = 3000;
     private final Handler h = new Handler(Looper.getMainLooper());
-    private LinearLayout demandes, appareils;
+    private LinearLayout demandes, appareils, dehors;
     private TextView etat;
-    private String affiche = "";
+    private String affiche = "", lien = "";
     private boolean visible;
 
     @Override
@@ -33,6 +33,8 @@ public class GererActivity extends Ecran {
         page.addView(demandes);
         section("Appareils");
         appareils = carte();
+        dehors = colonne();
+        page.addView(dehors);
     }
 
     @Override
@@ -101,7 +103,7 @@ public class GererActivity extends Ecran {
     private void montrer(JSONObject o) throws JSONException {
         JSONArray l = o.getJSONArray("appareils"), d = o.getJSONArray("demandes");
         long moi = o.getLong("moi");
-        StringBuilder cle = new StringBuilder(d.toString());
+        StringBuilder cle = new StringBuilder(d.toString()).append(o.opt("relais"));
         for (int i = 0; i < l.length(); i++) cle.append(l.getJSONObject(i).getString("nom")).append(l.getJSONObject(i).getLong("id")).append(etatDe(l.getJSONObject(i), moi)).append('\n');
         if (cle.toString().equals(affiche)) return; // ne pas bouger sous le doigt
         affiche = cle.toString();
@@ -130,6 +132,44 @@ public class GererActivity extends Ecran {
             r.setPadding(0, dp(6), 0, dp(6));
             appareils.addView(r);
         }
+        dehors.removeAllViews();
+        if (o.has("relais")) montrerRelais(o.optJSONObject("relais")); // absent : boîtier d'avant les relais
+    }
+
+    /** r : null sans relais. */
+    private void montrerRelais(JSONObject r) {
+        TextView t = texte("Hors de la maison", 16, R.color.encre, true);
+        t.setPadding(dp(4), dp(18), 0, dp(6));
+        dehors.addView(t);
+        LinearLayout c = colonne();
+        c.setBackground(forme(this, getColor(R.color.carte), 22));
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.addView(texte(r == null ? "Pas de relais" : r.optBoolean("relie") ? "Relais branché" : "⚠️ Relais injoignable", 17, R.color.encre, true));
+        c.addView(note(r == null ? "Les alertes arrivent seulement à la maison. Un relais les fait suivre partout, sans pouvoir les lire." : r.optString("adresse").replaceFirst("^https?://", "") + "\nIl sert quand un téléphone n'est pas à la maison. Chaque téléphone l'apprend à la maison, tout seul."));
+        c.addView(pilule(r == null ? "Ajouter un relais" : "Modifier le relais", R.color.creux, R.color.encre, 17, () -> modifierRelais(r != null)), large(10));
+        dehors.addView(c, large(0));
+    }
+
+    private void modifierRelais(boolean deja) {
+        LinearLayout c = colonne();
+        c.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText l = champ(c, "Lien du relais", "https://…/#…", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        l.setText(lien);
+        c.addView(note("Il est donné par la personne qui tient le relais. Ce lien est secret."));
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setView(c).setNegativeButton("Annuler", null).setPositiveButton("Enregistrer", (a, i) -> {
+            lien = l.getText().toString().trim();
+            if (!lien.isEmpty()) regler(lien);
+        });
+        if (deja) d.setNeutralButton("Enlever", (a, i) -> new AlertDialog.Builder(this)
+                .setMessage("Enlever le relais ? Hors de la maison, plus aucune alerte n'arrivera.").setNegativeButton("Annuler", null)
+                .setPositiveButton("Enlever", (a2, i2) -> regler("")).show());
+        d.show();
+    }
+
+    private void regler(String lien) {
+        etat.setText("Un instant…");
+        montrer(etat, true);
+        agir("relais", new JSONObject(Collections.singletonMap("lien", lien)));
     }
 
     private static String etatDe(JSONObject x, long moi) {

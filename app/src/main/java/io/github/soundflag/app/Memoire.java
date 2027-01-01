@@ -21,6 +21,8 @@ final class Memoire {
     String adresse() {
         String a = p.getString("adresse", null), h = p.getString("hote", null);
         if (Maison.est(a) && Maison.hote(a) == null && h != null) Maison.hote(a, h);
+        String r = p.getString("relais-hote", null);
+        if (Maison.est(a) && r != null && Maison.relais(a) == null) Maison.relais(a, r);
         return a;
     }
 
@@ -35,6 +37,14 @@ final class Memoire {
         if (h != null && !h.equals(p.getString("hote", null))) p.edit().putString("hote", h).apply();
     }
 
+    /** Donné par le boîtier, à la maison. null : aucun relais. */
+    void relais(String hote) {
+        String a = adresse();
+        if (!Maison.est(a)) return;
+        p.edit().putString("relais-hote", hote).apply();
+        Maison.relais(a, hote);
+    }
+
     /** Ce téléphone gère la maison : il accepte et retire les autres. */
     boolean gerant() {
         return maison() && lireOption("gerant", false);
@@ -46,8 +56,9 @@ final class Memoire {
 
     /** Nouveau serveur : on repart de zéro, les réglages restent. */
     void relier(String adresse, String jeton) {
+        if (Maison.est(adresse())) Maison.relais(adresse(), null);
         p.edit().putString("adresse", adresse).putString("jeton", jeton)
-                .remove("depuis").remove("historique").remove("actives").remove("boitiers").remove("annonce").remove("lieu").remove("ou").remove("dehors").remove("gerant").remove("hote").commit();
+                .remove("depuis").remove("historique").remove("actives").remove("boitiers").remove("annonce").remove("lieu").remove("ou").remove("dehors").remove("gerant").remove("hote").remove("relais-hote").commit();
         if (Maison.est(adresse)) retenirHote();
     }
 
@@ -92,9 +103,9 @@ final class Memoire {
         return serveurRecent() && lireOption("dehors", false);
     }
 
-    /** Où est ce téléphone, d'après un serveur en ligne : « maison », « dehors », « ? » si le serveur hésite, vide s'il ne le dit pas. */
+    /** Où est ce téléphone, d'après le serveur ou le boîtier : « maison », « dehors », « ? » si le serveur hésite, vide s'il ne le dit pas. */
     String ou() {
-        return !serveurRecent() || maison() ? "" : dehors() ? "dehors" : p.getString("ou", "");
+        return maison() && !Maison.parRelais(adresse()) ? "maison" : !serveurRecent() ? "" : dehors() ? "dehors" : p.getString("ou", "");
     }
 
     void lieu(boolean dehors, String ou) {

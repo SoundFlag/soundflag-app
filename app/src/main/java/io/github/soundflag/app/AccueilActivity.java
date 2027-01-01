@@ -237,11 +237,11 @@ public class AccueilActivity extends Ecran {
         etat.setBackground(g);
 
         String o = memoire.ou();
-        // Avec un boîtier sans serveur en ligne : relié veut dire à la maison. Sinon, on ne sait pas, mais rien n'arrivera.
+        // Avec un boîtier sans serveur en ligne : sans liaison, ni en direct ni par le relais, rien n'arrivera.
         boolean hors = local && !EcouteService.BIEN.equals(EcouteService.etat);
-        boolean dehors = o.equals("dehors"), maison = o.equals("maison") || local && !hors;
+        boolean dehors = o.equals("dehors") && !hors, maison = o.equals("maison") && !hors;
         montrer(panneau, memoire.serveurRecent() || local);
-        montrer(lieu, !local && (!dehors || memoire.dehors())); // dehors reconnu tout seul : rien à toucher
+        montrer(lieu, (!local || Maison.parRelais(memoire.adresse()) && !hors) && (!dehors || memoire.dehors())); // dehors reconnu tout seul : rien à toucher
         panneau.setBackground(forme(this, dehors ? 0xFFB3470B : maison ? 0xFF1A7346 : 0xFF555A70, 24));
         scene.setImageResource(dehors ? R.drawable.scene_dehors : maison ? R.drawable.scene_maison : R.drawable.scene_inconnu);
         ou.setText(dehors ? "Dehors" : maison ? "À la maison" : hors ? "Pas relié à la maison" : "Lieu pas sûr");

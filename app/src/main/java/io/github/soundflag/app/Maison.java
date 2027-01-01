@@ -39,10 +39,13 @@ import org.json.JSONObject;
  * Mode « Maison seule » : le boîtier est sur le même Wi-Fi, sans internet ni compte. Tout est chiffré avec un secret
  * que seuls ce téléphone et le boîtier connaissent. Même écriture que serveur/maison.mjs.
  * L'adresse retenue, « maison://numéro », ne change jamais ; l'hôte (http://192.168…) peut changer.
+ * Hors de la maison, si un relais est réglé, les mêmes messages fermés passent par lui : il ne peut pas les lire.
  */
 final class Maison {
     private static final String DEBUT = "maison://";
-    private static final Map<String, String> HOTES = new ConcurrentHashMap<>(), SESSIONS = new ConcurrentHashMap<>();
+    private static final Map<String, String> HOTES = new ConcurrentHashMap<>(), RELAIS = new ConcurrentHashMap<>(), SESSIONS = new ConcurrentHashMap<>();
+    /** Boîtiers joints en ce moment par le relais, pas en direct. */
+    private static final java.util.Set<String> LOIN = ConcurrentHashMap.newKeySet();
     private static final SecureRandom HASARD = new SecureRandom();
 
     /** Adresse du boîtier sur son propre Wi-Fi, pendant la mise en route. Modifiée par les essais. */
@@ -73,6 +76,42 @@ final class Maison {
         HOTES.put(adresse, hote);
     }
 
+    /** relais : null pour ne plus s'en servir. */
+    static void relais(String adresse, String relais) {
+        if (relais != null) RELAIS.put(adresse, relais);
+        else {
+            RELAIS.remove(adresse);
+            LOIN.remove(adresse);
+        }
+    }
+
+    static String relais(String adresse) {
+        return RELAIS.get(adresse);
+    }
+
+    static boolean parRelais(String adresse) {
+        return adresse != null && LOIN.contains(adresse);
+    }
+
+    /** « https://relais.exemple.org/b/… », ou null si ce n'en est pas un. */
+    static String verifierRelais(String s) {
+        int i = s == null ? -1 : s.indexOf("/b/");
+        return i > 0 && s.substring(i).matches("/b/[0-9a-f]{32}") && s.substring(0, i).equals(Adresse.verifier(s.substring(0, i))) ? s : null;
+    }
+
+    /** Le boîtier répond-il en direct ? Lui seul peut ouvrir la demande et fermer la réponse : un autre appareil à la même adresse ne trompe pas. */
+    static boolean estIci(String adresse, String secret) {
+        Flux f = new Flux(adresse, secret, "GET /api/rien", new JSONObject(), 6000);
+        try {
+            f.essayer(hote(adresse), false);
+            return f.reponse != null;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        } finally {
+            f.fermer();
+        }
+    }
+
     /** « 192.168.1.20:8080 » devient une adresse complète, ou null si ce n'est pas dans la maison. */
     static String verifierHote(String saisie) {
         String s = saisie == null ? "" : saisie.trim();
@@ -83,12 +122,16 @@ final class Maison {
 
     /** Passe par le Wi-Fi même si Android lui préfère la 4G parce qu'il n'a pas internet. */
     private static HttpURLConnection ouvrir(String hote, String chemin, int silence) throws IOException {
+        return ouvrir(hote, chemin, silence, false);
+    }
+
+    private static HttpURLConnection ouvrir(String hote, String chemin, int silence, boolean loin) throws IOException {
         if (hote == null) throw new IOException("Boîtier pas encore trouvé");
         URL u = new URL(hote + chemin);
-        Network p = reseauPortail, n = p != null && hote.equals(portail) ? p : u.getHost().startsWith("127.") ? null : wifi();
+        Network p = reseauPortail, n = p != null && hote.equals(portail) ? p : loin || u.getHost().startsWith("127.") ? null : wifi();
         HttpURLConnection c = (HttpURLConnection) (n == null ? u.openConnection() : n.openConnection(u));
         c.setInstanceFollowRedirects(false);
-        c.setConnectTimeout(5000);
+        c.setConnectTimeout(loin ? 10_000 : 5000);
         c.setReadTimeout(silence);
         c.setRequestProperty("User-Agent", "soundflag-app");
         return c;
@@ -299,17 +342,46 @@ final class Maison {
             this.silence = silence;
         }
 
+        /** En direct d'abord. Le fil choisit le chemin ; les autres demandes le suivent, et prennent l'autre s'il ne marche pas. */
         @Override
         public int code() throws IOException {
+            String relais = relais(adresse);
+            if (relais == null) return essayer(hote(adresse), false);
+            if (quoi.startsWith("GET /api/fil")) {
+                boolean loin = !estIci(adresse, secret);
+                int code = essayer(loin ? relais : hote(adresse), loin);
+                if (code == 200 && loin) LOIN.add(adresse);
+                else if (code == 200) LOIN.remove(adresse);
+                return code;
+            }
+            boolean loin = parRelais(adresse);
+            int refus = 0;
+            IOException panne = null;
+            for (int i = 0; i < 2; i++, loin = !loin) {
+                try {
+                    int code = essayer(loin ? relais : hote(adresse), loin);
+                    if (reponse != null) return code; // c'est bien le boîtier qui a répondu
+                    if (code == 401) refus++;
+                } catch (IOException e) {
+                    if (ferme) throw e;
+                    panne = e;
+                }
+            }
+            if (refus == 2) return 401;
+            throw panne != null ? panne : new IOException("Boîtier injoignable");
+        }
+
+        private int essayer(String hote, boolean loin) throws IOException {
             try {
                 for (int essai = 0; essai < 3; essai++) {
                     lettre = new Lettre(adresse, secret, quoi, corps);
-                    HttpURLConnection k = c = ouvrir(hote(adresse), "/coffre", silence);
+                    HttpURLConnection k = c = ouvrir(hote, "/coffre", silence, loin);
                     if (ferme) throw new IOException("Arrêté");
                     k.setRequestMethod("POST");
                     k.setDoOutput(true);
                     k.getOutputStream().write(lettre.corps.getBytes(StandardCharsets.UTF_8));
                     int code = k.getResponseCode();
+                    if (loin && code >= 500) throw new IOException("Le relais ne joint pas le boîtier");
                     if (code != 200) return code;
                     if (k.getContentType() != null && k.getContentType().startsWith("text/plain")) {
                         lignes = new BufferedReader(new InputStreamReader(k.getInputStream(), StandardCharsets.UTF_8));
