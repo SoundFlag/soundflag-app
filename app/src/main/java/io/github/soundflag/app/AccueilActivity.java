@@ -161,6 +161,12 @@ public class AccueilActivity extends Ecran {
     @Override
     protected void onResume() {
         super.onResume();
+        if (!AvantActivity.accepte(memoire)) {
+            EcouteService.lancer(this, null); // après une mise à jour, l'écoute reprend sans attendre
+            startActivity(new Intent(this, AvantActivity.class));
+            finish();
+            return;
+        }
         if (!memoire.utile()) {
             EcouteService.signalerEtat(this);
             startActivity(new Intent(this, BienvenueActivity.class));

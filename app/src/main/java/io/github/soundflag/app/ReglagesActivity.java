@@ -71,7 +71,8 @@ public class ReglagesActivity extends Ecran {
         c.addView(note("SoundFlag " + version() + "\nCode ouvert, usage non commercial (licence PolyForm Noncommercial 1.0.0)."
                 + "\nCopyright 2026 SoundFlag, https://github.com/soundflag"
                 + "\n\nReconnaissance des sons : YAMNet et LiteRT, de Google (licence Apache 2.0). SoundFlag n'est pas un produit Google."
-                + "\n\nCette appli ne remplace pas un détecteur de fumée certifié."));
+                + "\n\nSoundFlag n'est pas un dispositif médical et ne remplace pas un détecteur de fumée."));
+        c.addView(pilule("Avertissement", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, AvantActivity.class))), large(8));
         c.addView(pilule("Licences", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, LicencesActivity.class))), large(8));
     }
 

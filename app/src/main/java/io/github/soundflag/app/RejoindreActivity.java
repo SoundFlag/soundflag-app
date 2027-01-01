@@ -1,5 +1,6 @@
 package io.github.soundflag.app;
 
+import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -27,6 +28,11 @@ public class RejoindreActivity extends Ecran {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (!AvantActivity.accepte(memoire)) {
+            startActivity(new Intent(this, AvantActivity.class).setData(getIntent().getData()));
+            finish();
+            return;
+        }
         entete("Rejoindre un foyer", true);
         // Ce lien peut venir de n'importe où : on montre l'adresse, et rien ne part sans un appui.
         Uri u = getIntent().getData();

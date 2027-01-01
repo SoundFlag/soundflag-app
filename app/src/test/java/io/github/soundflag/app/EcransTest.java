@@ -83,6 +83,7 @@ public class EcransTest {
 
     @Before
     public void fauxMicro() {
+        new Memoire(c).option("accord-1", true);
         EcouteService.fabrique = (x, s) -> { FauxMicro f = new FauxMicro(x, s); micros.add(f); return f; };
     }
 
@@ -253,6 +254,32 @@ public class EcransTest {
         attendre(() -> !m.lireOption("annonce", false));
         service.destroy();
         s.close();
+    }
+
+    /** Rien ne s'ouvre avant l'accord, mais une écoute déjà réglée continue. */
+    @Test
+    public void avertissement() {
+        Memoire m = new Memoire(c);
+        m.option("accord-1", false);
+        m.option("ecoute-ici", true);
+        Activity a = Robolectric.buildActivity(AccueilActivity.class).setup().get();
+        assertEquals(EcouteService.class.getName(), shadowOf(RuntimeEnvironment.getApplication()).getNextStartedService().getComponent().getClassName());
+        assertEquals(AvantActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        assertTrue(a.isFinishing());
+        android.net.Uri lien = android.net.Uri.parse("soundflag://rejoindre?serveur=https%3A%2F%2Fa.test&invitation=" + "a".repeat(32));
+        a = Robolectric.buildActivity(RejoindreActivity.class, new Intent(Intent.ACTION_VIEW, lien)).setup().get();
+        a = Robolectric.buildActivity(AvantActivity.class, shadowOf(a).getNextStartedActivity()).setup().get();
+        assertTrue(textes(a).contains("pas un dispositif médical"));
+        View v = a.findViewById(android.R.id.content);
+        Button continuer = bouton(v, "Continuer");
+        assertFalse(continuer.isEnabled());
+        bouton(v, "J'ai lu et compris").performClick();
+        continuer.performClick();
+        Intent suite = shadowOf(a).getNextStartedActivity();
+        assertEquals(RejoindreActivity.class.getName() + lien, suite.getComponent().getClassName() + suite.getData());
+        assertTrue(AvantActivity.accepte(m));
+        a = Robolectric.buildActivity(AvantActivity.class).setup().get();
+        assertTrue("relecture", textes(a).contains("Avertissement") && bouton(a.findViewById(android.R.id.content), "Continuer") == null);
     }
 
     @Test
