@@ -158,6 +158,7 @@ public class AccueilActivity extends Ecran {
     protected void onResume() {
         super.onResume();
         if (!memoire.utile()) {
+            EcouteService.signalerEtat(this);
             startActivity(new Intent(this, BienvenueActivity.class));
             finish();
             return;

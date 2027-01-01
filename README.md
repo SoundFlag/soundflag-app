@@ -41,6 +41,7 @@ Le téléphone qui écoute doit être posé dans la pièce, branché si possible
 - **Un choix pour chaque son** : alerte continue, simple notification ou rien. L'alarme ne peut pas être coupée.
 - **La nuit** : aux heures choisies, seuls les sons que tu as gardés préviennent. L'alarme prévient toujours.
 - **Qui écoute ?** : ce téléphone, les autres, les boîtiers. Tu choisis lesquels, et quels sons ce téléphone reconnaît.
+- **Une notification permanente** dit qui écoute, et prévient si personne n'écoute ou si aucun serveur n'est relié.
 - **Un rappel régulier** tant que le micro écoute : toutes les 1, 2 ou 4 heures, ou jamais.
 - **Plusieurs téléphones**, avec un serveur : « J'ai vu » sur l'un arrête l'alerte sur tous les autres.
 - **Pas de silence trompeur** : l'appli prévient si le micro, un appareil ou le serveur ne répond plus.

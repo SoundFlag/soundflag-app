@@ -38,7 +38,7 @@ public class EcouteService extends Service {
     static final String BIEN = "Synchronisé", SEUL = "Sans serveur";
     /** Micro de ce téléphone : DEBUT, ENTEND, ou le problème. */
     static final String DEBUT = "démarrage", ENTEND = "entend";
-    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5;
+    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5, N_ARRET = 6;
     private static final long COUPURE_LONGUE = 5 * 60_000, SOURD_LONG = 30_000;
     private static final long VIE = 45_000; // le serveur dit un appareil absent après 150 s de silence
 
@@ -56,6 +56,8 @@ public class EcouteService extends Service {
     static String boitiers = "";
     /** null si ce téléphone n'écoute pas. */
     static String ici;
+
+    private static EcouteService enCours;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private Memoire memoire;
@@ -84,15 +86,38 @@ public class EcouteService extends Service {
         c.startForegroundService(new Intent(c, EcouteService.class).setAction(action).putExtra("cle", son == null ? null : son.cle()));
     }
 
+    /** Une notification dit toujours l'état, même quand plus rien ne tourne. */
+    static void signalerEtat(Context c) {
+        NotificationManager n = c.getSystemService(NotificationManager.class);
+        if (enCours != null) n.notify(N_ECOUTE, enCours.notifEcoute());
+        if (enCours != null || new Memoire(c).utile()) {
+            n.cancel(N_ARRET);
+            return;
+        }
+        canal(n, "ecoute", "État de la connexion", NotificationManager.IMPORTANCE_LOW);
+        n.notify(N_ARRET, permanente(c, "⚠️ SoundFlag ne te prévient pas", "Ce téléphone n'écoute pas · Pas relié à un serveur"));
+    }
+
+    private static Notification permanente(Context c, String titre, String texte) {
+        // Depuis Android 14, on peut la balayer : elle revient.
+        PendingIntent retour = PendingIntent.getBroadcast(c, 0, new Intent(c, DemarrageReceiver.class), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent ouvrir = PendingIntent.getActivity(c, 0, new Intent(c, AccueilActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(c, "ecoute").setSmallIcon(R.drawable.cloche).setContentTitle(titre).setContentText(texte)
+                .setStyle(new Notification.BigTextStyle().bigText(texte)).setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setOngoing(true).setShowWhen(false).setContentIntent(ouvrir).setDeleteIntent(retour).build();
+    }
+
     @Override
     public void onCreate() {
+        enCours = this;
         memoire = new Memoire(this);
         sirene = new Sirene(this, memoire);
         notifs = getSystemService(NotificationManager.class);
-        canal("ecoute", "État de la connexion", NotificationManager.IMPORTANCE_LOW);
-        canal("alerte", "Alertes", NotificationManager.IMPORTANCE_HIGH);
-        canal("rappel", "Rappel : écoute en cours", NotificationManager.IMPORTANCE_DEFAULT);
-        canal("info", "Sons moins importants", NotificationManager.IMPORTANCE_DEFAULT);
+        notifs.cancel(N_ARRET);
+        canal(notifs, "ecoute", "État de la connexion", NotificationManager.IMPORTANCE_LOW);
+        canal(notifs, "alerte", "Alertes", NotificationManager.IMPORTANCE_HIGH);
+        canal(notifs, "rappel", "Rappel : écoute en cours", NotificationManager.IMPORTANCE_DEFAULT);
+        canal(notifs, "info", "Sons moins importants", NotificationManager.IMPORTANCE_DEFAULT);
         // Sans cela, le téléphone en veille ne verrait plus qu'une connexion est morte.
         eveil = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "soundflag:ecoute");
         eveil.acquire();
@@ -108,7 +133,7 @@ public class EcouteService extends Service {
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(reseau);
     }
 
-    private void canal(String id, String nom, int importance) {
+    private static void canal(NotificationManager notifs, String id, String nom, int importance) {
         NotificationChannel c = new NotificationChannel(id, nom, importance);
         c.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         if (id.equals("alerte")) { // la sirène s'occupe du son et de la vibration
@@ -473,10 +498,15 @@ public class EcouteService extends Service {
 
     private Notification notifEcoute() {
         // « À l'écoute » seulement si quelqu'un entend vraiment.
-        String o = oreilles(), titre = !o.contains("🟢") ? etat : SEUL.equals(etat) ? "À l'écoute" : etat + " et à l'écoute";
-        String qui = o.isEmpty() ? "Personne n'écoute" : o.replaceAll("(🟢|🟡|🔴) ", "").replace("\n", " · ");
-        return new Notification.Builder(this, "ecoute").setSmallIcon(R.drawable.cloche).setContentTitle(titre).setContentText(qui)
-                .setOngoing(true).setShowWhen(false).setContentIntent(ouvrir(AccueilActivity.class)).build();
+        String o = oreilles();
+        boolean seul = SEUL.equals(etat), entend = o.contains("🟢"), personne = !entend && !DEBUT.equals(ici) && (seul || BIEN.equals(etat));
+        String titre = personne ? "⚠️ Personne n'écoute" : !entend ? etat : seul ? "À l'écoute" : etat + " et à l'écoute";
+        List<String> l = new ArrayList<>();
+        if (!o.isEmpty()) l.add(o.replaceAll("(🟢|🟡|🔴) ", "").replace("\n", " · "));
+        if (ici == null) l.add("Ce téléphone n'écoute pas");
+        if (seul) l.add("Pas relié à un serveur");
+        else if (personne) l.add(etat);
+        return permanente(this, titre, String.join(" · ", l));
     }
 
     /** Une ligne par appareil qui écoute : ce téléphone, puis les autres si le serveur répond. */
@@ -523,6 +553,8 @@ public class EcouteService extends Service {
         eveil.release();
         etat = "Arrêté";
         boitiers = "";
+        enCours = null;
+        signalerEtat(this);
         rafraichir();
     }
 
