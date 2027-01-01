@@ -106,7 +106,7 @@ public class AlerteActivity extends Activity {
         image.setImageTintList(ColorStateList.valueOf(m.son.couleur));
         titre.setText(m.titre);
         StringBuilder s = new StringBuilder(EcouteService.detail(m));
-        for (Message autre : l.subList(1, Math.min(l.size(), 4))) s.append("\n").append(autre.titre).append(" à ").append(EcouteService.heure(autre));
+        for (Message autre : l.subList(1, Math.min(l.size(), 4))) s.append("\n\n").append(autre.titre).append("\n").append(EcouteService.detail(autre));
         detail.setText(s);
         colorer();
     }

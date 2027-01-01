@@ -27,9 +27,8 @@ public class HistoriqueActivity extends Ecran {
             l.setPadding(0, dp(6), 0, dp(6));
             l.addView(pastille(m.son.icone, m.son.couleur));
             mots.addView(texte(m.titre, 16, R.color.encre, true));
-            String detail = (m.de.isEmpty() ? "" : "Entendu par " + m.de) + (m.loin ? "\nTu n'étais pas là" : "");
-            if (m.essai) detail = "Essai" + (m.de.isEmpty() ? "" : " lancé par " + m.de);
-            if (!detail.isEmpty()) mots.addView(note(detail));
+            String detail = m.origine() + (m.loin && !m.essai ? "\nTu n'étais pas là" : "");
+            if (!detail.trim().isEmpty()) mots.addView(note(detail.trim()));
             l.addView(mots, reste());
             TextView t = texte(DateFormat.getTimeInstance(DateFormat.SHORT).format(d), 14, R.color.discret, false);
             t.setGravity(Gravity.END);

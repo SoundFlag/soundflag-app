@@ -697,7 +697,7 @@ public class EcouteService extends Service {
     }
 
     static String detail(Message m) {
-        return (m.essai ? "Essai de " : "") + m.de + " à " + heure(m);
+        return m.origine().isEmpty() ? "À " + heure(m) : m.origine() + " à " + heure(m);
     }
 
     static String heure(Message m) {

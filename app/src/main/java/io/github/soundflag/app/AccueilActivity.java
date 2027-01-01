@@ -124,11 +124,15 @@ public class AccueilActivity extends Ecran {
         return v;
     }
 
-    private LinearLayout rangee(Son s, String nom) {
+    private LinearLayout rangee(Son s, String nom, String detail) {
         LinearLayout l = ligne();
         l.setMinimumHeight(dp(50));
+        l.setPadding(0, dp(4), 0, dp(4));
         l.addView(pastille(s.icone, s.couleur));
-        l.addView(texte(nom, 16, R.color.encre, true), reste());
+        LinearLayout mots = colonne();
+        mots.addView(texte(nom, 16, R.color.encre, true));
+        if (!detail.isEmpty()) mots.addView(note(detail));
+        l.addView(mots, reste());
         return l;
     }
 
@@ -143,7 +147,7 @@ public class AccueilActivity extends Ecran {
         t.setPadding(0, dp(2), 0, dp(6));
         l.addView(t);
         for (Son s : ESSAIS) {
-            LinearLayout r = rangee(s, s.nom);
+            LinearLayout r = rangee(s, s.nom, "");
             r.setBackground(touche(getColor(R.color.carte), 20));
             r.setOnClickListener(x -> {
                 d.dismiss();
@@ -263,7 +267,7 @@ public class AccueilActivity extends Ecran {
         historique.removeAllViews();
         java.util.List<Message> sons = memoire.historique();
         for (Message m : sons.subList(0, Math.min(RECENTS, sons.size()))) {
-            LinearLayout l = rangee(m.son, m.titre + (m.essai ? " (essai)" : ""));
+            LinearLayout l = rangee(m.son, m.titre, m.origine());
             TextView t = texte(quand(m.heure * 1000), 14, R.color.discret, false);
             t.setGravity(Gravity.END);
             t.setPadding(dp(8), 0, 0, 0);

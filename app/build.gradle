@@ -13,8 +13,8 @@ android {
         applicationId 'io.github.soundflag.app'
         minSdk 29
         targetSdk 34
-        versionCode 18
-        versionName '0.10.5'
+        versionCode 19
+        versionName '0.10.6'
     }
     signingConfigs {
         if (fichierSignature) publication {
@@ -37,7 +37,7 @@ android {
     }
     packaging { jniLibs { useLegacyPackaging = true } } // compressé : moins à télécharger
     // Hors Play Store : la règle sur le targetSdk du Play Store ne s'applique pas.
-    testOptions { unitTests { includeAndroidResources = true } }
+    testOptions { unitTests { includeAndroidResources = true; all { maxParallelForks = 3 } } }
     lint { disable 'ExpiredTargetSdkVersion', 'OldTargetApi' }
 }
 

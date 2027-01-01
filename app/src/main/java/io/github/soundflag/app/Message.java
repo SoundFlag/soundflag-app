@@ -70,6 +70,12 @@ final class Message {
         return "alerte".equals(t) || "vu".equals(t) ? new Message(o) : null;
     }
 
+    /** « Entendu par Salon ». Vide pour une panne : le titre nomme déjà l'appareil. */
+    String origine() {
+        if (de.isEmpty() || son == Son.PANNE && !essai || son == Son.RETOUR) return essai ? "Essai" : "";
+        return (essai ? "Essai lancé par " : "Entendu par ") + (moi || "Ce téléphone".equals(de) ? "ce téléphone" : de);
+    }
+
     boolean estVu() {
         return "vu".equals(type);
     }

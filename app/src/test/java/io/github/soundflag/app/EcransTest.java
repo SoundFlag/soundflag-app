@@ -506,12 +506,12 @@ public class EcransTest {
         Activity a = Robolectric.buildActivity(AccueilActivity.class).setup().get();
         String t = textes(a);
         assertEquals("cinq sons sur l'accueil", 4, t.split("Sonnette", -1).length - 1);
-        assertTrue(t.contains("Chien (essai)"));
+        assertTrue(t.contains("Chien\nEssai lancé par ce téléphone") && t.contains("Sonnette\nEntendu par ce téléphone"));
         bouton(a.findViewById(android.R.id.content), "Voir les détails").performClick();
         assertEquals(HistoriqueActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
         t = textes(Robolectric.buildActivity(HistoriqueActivity.class).setup().get());
         assertEquals("tous dans les détails", 11, t.split("Sonnette", -1).length - 1);
-        assertTrue(t, t.contains("Entendu par Ce téléphone") && t.contains("Essai lancé par Ce téléphone"));
+        assertTrue(t, t.contains("Entendu par ce téléphone") && t.contains("Essai lancé par ce téléphone"));
     }
 
     @Test
@@ -599,6 +599,19 @@ public class EcransTest {
         f.addDataScheme(scheme);
         f.addDataAuthority(hote, null);
         shadowOf(c.getPackageManager()).addIntentFilterForActivity(n, f);
+    }
+
+    @Test
+    public void quiAEntendu() throws Exception {
+        String debut = "{\"id\":1,\"heure\":1000,\"type\":\"alerte\",\"de\":\"Salon\",\"cle\":";
+        assertEquals("Entendu par Salon", Message.lire(debut + "\"sonnette\"}").origine());
+        assertEquals("Essai lancé par Salon", Message.lire(debut + "\"sonnette\",\"texte\":\"essai\"}").origine());
+        assertEquals("Entendu par ce téléphone", Message.lire(debut + "\"sonnette\",\"moi\":true}").origine());
+        for (String s : new String[] {"panne", "retour"}) {
+            Message m = Message.lire(debut + "\"" + s + "\"}");
+            assertEquals("un appareil en panne n'a rien entendu", "", m.origine());
+            assertTrue(EcouteService.detail(m).startsWith("À "));
+        }
     }
 
     @Test
