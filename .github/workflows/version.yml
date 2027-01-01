@@ -1,0 +1,45 @@
+# À chaque publication : l'APK en ligne est le bon. Aucune clé de signature ici, on ne fait que relire.
+name: Version publiée
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version à vérifier, par exemple v0.8
+        required: true
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Comparer l'APK à la version annoncée
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.version }}
+          CERTIFICAT: 3267f73d2817c1883914bb857d3de026c238783ec47fc68c975ef7620de54b8c
+        run: |
+          set -euo pipefail
+          outils=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          faux() { echo "::error::$1"; exit 1; }
+          numero() { "$outils/aapt2" dump badging "$1" | sed -n "s/^package:.* versionCode='\([0-9]*\)'.*/\1/p"; }
+          nom() { "$outils/aapt2" dump badging "$1" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p"; }
+          v=${TAG#v}
+          [[ $TAG =~ ^v[0-9]+(\.[0-9]+){1,2}$ ]] || faux "Nom de version inattendu : $TAG"
+          titre=$(gh release view "$TAG" --json name --jq .name)
+          [ "$titre" = "SoundFlag $v" ] || faux "Titre « $titre » au lieu de « SoundFlag $v »"
+          gh release download "$TAG" --pattern "soundflag-$v.apk" --dir nouvelle || faux "soundflag-$v.apk manque"
+          apk=nouvelle/soundflag-$v.apk
+          [ "$(nom "$apk")" = "$v" ] || faux "L'APK dit $(nom "$apk") au lieu de $v"
+          "$outils/apksigner" verify --print-certs "$apk" | grep -q "$CERTIFICAT" || faux "Mauvaise signature"
+          # Le numéro interne doit augmenter, sinon Android refuse la mise à jour.
+          avant=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' | sort -V | grep -B1 -Fx "$TAG" | head -1)
+          if [ "$avant" != "$TAG" ]; then
+            gh release download "$avant" --pattern '*.apk' --dir ancienne
+            ancien=$(numero ancienne/*.apk)
+            [ "$(numero "$apk")" -gt "$ancien" ] || faux "Numéro interne $(numero "$apk"), pas plus grand que $ancien ($avant)"
+          fi
+          echo "$TAG : tout concorde, numéro interne $(numero "$apk")"
