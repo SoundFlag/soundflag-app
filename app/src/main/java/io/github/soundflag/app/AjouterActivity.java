@@ -29,7 +29,7 @@ public class AjouterActivity extends Ecran {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         entete("Ajouter un téléphone", true);
-        page.addView(texte("1. Scanne ce QR code avec l'appareil photo de l'autre téléphone.", 17, R.color.encre, false));
+        page.addView(texte("1. Sur l'autre téléphone, ouvre SoundFlag et touche « Scanner un QR code ». Le bouton est aussi dans ses Réglages.", 17, R.color.encre, false));
         LinearLayout c = carte();
         c.setBackground(forme(this, 0xFFFFFFFF, 22)); // toujours noir sur blanc, même en thème sombre
         c.setGravity(Gravity.CENTER);
@@ -40,7 +40,7 @@ public class AjouterActivity extends Ecran {
         etat.setGravity(Gravity.CENTER);
         page.addView(etat, large(6));
         boolean maison = memoire.maison(), gerant = memoire.gerant();
-        if (maison) page.addView(note("Il doit déjà avoir SoundFlag, et être sur le même Wi-Fi."), large(4));
+        page.addView(note(maison ? "Il doit être sur le même Wi-Fi." : "Pas encore SoundFlag ? Son appareil photo ouvre une page pour l'installer."), large(4));
         page.addView(texte(!maison ? "2. Accepte-le sur la page de gestion." : gerant ? "2. Accepte-le dans « Gérer la maison »." : "2. Le téléphone qui gère la maison doit l'accepter.", 17, R.color.encre, false), large(10));
         if (gerant) bouton("Gérer la maison", () -> startActivity(new Intent(this, GererActivity.class)));
         else if (!maison) bouton("Ouvrir la page de gestion", () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(memoire.adresse()))));

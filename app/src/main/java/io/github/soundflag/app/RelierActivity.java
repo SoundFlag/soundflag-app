@@ -22,7 +22,7 @@ public class RelierActivity extends Ecran {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         entete("Relier ce téléphone", true);
-        TextView aide = texte("L'adresse et le code sont sur la page de gestion de ton serveur, bouton « Ajouter un téléphone ». Plus simple : sur un téléphone déjà relié, Réglages, « Ajouter un téléphone », puis scanne le QR code.", 15, R.color.discret, false);
+        TextView aide = texte("L'adresse et le code sont sur la page de gestion de ton serveur, bouton « Ajouter un téléphone ». Plus simple : sur un téléphone déjà relié, Réglages, « Ajouter un téléphone », puis ici « Scanner un QR code ».", 15, R.color.discret, false);
         aide.setPadding(0, 0, 0, dp(4));
         page.addView(aide);
         LinearLayout c = carte();

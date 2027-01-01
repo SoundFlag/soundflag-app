@@ -54,7 +54,7 @@ Le téléphone qui écoute doit être posé dans la pièce, branché si possible
 Il faut Android 10 ou plus récent. L'appli marche aussi sans services Google, par exemple sur /e/OS.
 
 1. Télécharge le fichier `.apk` de la [dernière version](https://github.com/soundflag/soundflag-app/releases/latest) et ouvre-le sur le téléphone.
-2. Choisis **Utiliser ce téléphone**. Si tu as un serveur SoundFlag : **Relier à un serveur**, puis l'adresse et le code donnés par sa page de gestion. Si un téléphone est déjà relié, scanne plutôt son QR code : **Réglages**, **Ajouter un téléphone**.
+2. Choisis **Utiliser ce téléphone**. Si tu as un serveur SoundFlag : **Relier à un serveur**, puis l'adresse et le code donnés par sa page de gestion. Si un téléphone est déjà relié, touche plutôt **Scanner un QR code**. Le code s'affiche sur l'autre : **Réglages**, **Ajouter un téléphone**.
 3. Accepte les autorisations demandées, puis appuie sur **Faire un essai**.
 
 Après un redémarrage du téléphone, ouvre l'appli une fois : Android ne lui rend le micro qu'à ce moment-là. Une notification le rappelle.
@@ -82,10 +82,11 @@ Empreinte SHA-256 du certificat de signature, à comparer avec `apksigner verify
 |---|---|
 | Micro | Reconnaître les sons, seulement si tu l'as activé |
 | Notifications et plein écran | Montrer l'alerte, même téléphone verrouillé |
+| Appareil photo | Scanner le QR code d'un autre téléphone, seulement quand tu ouvres cet écran. Aucune image n'est gardée |
 | Vibration | Prévenir sans le son |
 | Activité en arrière-plan, sans économie de batterie | Écouter et recevoir une alerte quand le téléphone dort |
 | Démarrage du téléphone | Se reconnecter, ou rappeler d'ouvrir l'appli |
-| Réseau | Joindre ton serveur, si tu en as un |
+| Réseau | Joindre ton boîtier ou ton serveur, si tu en as un |
 
 ## Construire
 
@@ -95,7 +96,7 @@ Il faut Java 21, Gradle 9.9 et le kit Android 36.
 gradle assembleDebug testDebugUnitTest lintDebug
 ```
 
-L'appli est écrite en Java. Elle a deux dépendances : LiteRT, le moteur qui fait tourner le modèle de reconnaissance, et ZXing, qui dessine les QR codes. Les essais font tourner les écrans et une alerte complète dans un Android simulé.
+L'appli est écrite en Java. Elle a deux dépendances : LiteRT, le moteur qui fait tourner le modèle de reconnaissance, et ZXing, qui dessine et lit les QR codes. Les essais font tourner les écrans et une alerte complète dans un Android simulé.
 
 ## Un problème, une idée ?
 

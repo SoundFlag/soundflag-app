@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
@@ -36,6 +39,7 @@
         <activity android:name=".MiseEnRouteActivity" android:exported="false" android:label="Mettre en route" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
         <activity android:name=".GererActivity" android:exported="false" android:label="Gérer la maison" android:parentActivityName=".ReglagesActivity" />
         <activity android:name=".AjouterActivity" android:exported="false" android:label="Ajouter un téléphone" android:parentActivityName=".ReglagesActivity" />
+        <activity android:name=".ScannerActivity" android:exported="false" android:label="Scanner un QR code" />
         <activity android:name=".RejoindreActivity" android:exported="true" android:label="Rejoindre un foyer" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

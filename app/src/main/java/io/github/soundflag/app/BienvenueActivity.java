@@ -17,11 +17,12 @@ public class BienvenueActivity extends Ecran {
                     if (EcouteService.micPermis(this)) commencer();
                     else autoriserMicro();
                 }, () -> { }));
-        choix("Avec un boîtier", "Le boîtier écoute la maison et prévient tes téléphones sur le Wi-Fi. Ni compte, ni internet. Hors de la maison, il faut ajouter un relais.",
+        choix("Avec un boîtier", "Il relie tes téléphones sur le Wi-Fi, et peut écouter aussi avec un micro. Ni compte, ni internet. Hors de la maison, il faut ajouter un relais.",
                 "Ajouter un boîtier", () -> startActivity(new Intent(this, MaisonActivity.class)));
         choix("Avec un serveur", "Pour être prévenu aussi hors de la maison. Il faut un serveur déjà installé.",
                 "Relier à un serveur", () -> startActivity(new Intent(this, RelierActivity.class)));
-        page.addView(note("Un téléphone est déjà relié ? Scanne son QR code avec l'appareil photo."), large(14));
+        choix("Un téléphone est déjà relié ?", "Il affiche un QR code : Réglages, «\u00a0Ajouter un téléphone\u00a0».",
+                "Scanner un QR code", () -> startActivity(new Intent(this, ScannerActivity.class)));
         page.addView(note("Tu pourras tout changer dans « Qui écoute ? »."), large(4));
     }
 

@@ -59,6 +59,7 @@ public class ReglagesActivity extends Ecran {
         c = carte();
         if (memoire.jeton() == null) {
             c.addView(note("Ce téléphone marche seul. Un boîtier ou un serveur permet de prévenir aussi d'autres téléphones."));
+            c.addView(pilule("Scanner un QR code", R.color.marque, R.color.surMarque, 17, () -> startActivity(new Intent(this, ScannerActivity.class))), large(8));
             c.addView(pilule("Ajouter un boîtier", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, MaisonActivity.class))), large(8));
             c.addView(pilule("Relier à un serveur", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, RelierActivity.class))), large(8));
         } else {

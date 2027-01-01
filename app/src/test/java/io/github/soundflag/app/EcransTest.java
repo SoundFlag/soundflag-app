@@ -295,6 +295,35 @@ public class EcransTest {
         assertEquals(lien, new com.google.zxing.qrcode.QRCodeReader().decode(new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(new com.google.zxing.RGBLuminanceSource(264, 264, p)))).getText());
     }
 
+    /** Le QR affiché par un téléphone, lu comme le ferait l'appareil photo de l'autre : image couchée, lignes plus longues que l'image. */
+    @Test
+    public void scanner() {
+        String i = "a".repeat(32), maison = "soundflag://rejoindre?maison=71c2000000000000&hote=192.168.1.21:8080&invitation=" + i;
+        int cote = 400, w = 640, t = 480, ligne = 704;
+        android.graphics.Bitmap b = android.graphics.Bitmap.createScaledBitmap(AjouterActivity.dessiner(maison), cote, cote, false);
+        byte[] gris = new byte[ligne * t];
+        java.util.Arrays.fill(gris, (byte) 90);
+        for (int y = 0; y < cote; y++) for (int x = 0; x < cote; x++) gris[(y + 40) * ligne + x + 120] = (byte) ((b.getPixel(y, cote - 1 - x) & 255) * 3 / 4 + 20);
+        assertEquals(maison, ScannerActivity.decoder(gris, ligne, w, t, new com.google.zxing.qrcode.QRCodeReader()));
+        assertNull(ScannerActivity.decoder(new byte[ligne * t], ligne, w, t, new com.google.zxing.qrcode.QRCodeReader()));
+        assertEquals("1280x720", ScannerActivity.taille(new android.util.Size[] {new android.util.Size(4000, 3000), new android.util.Size(1280, 720), new android.util.Size(640, 480)}).toString());
+
+        assertEquals("soundflag://rejoindre?serveur=https%3A%2F%2Fa.test&invitation=" + i, ScannerActivity.lien("https://a.test/rejoindre#" + i).toString());
+        for (String s : new String[] {"", "bonjour", "https://a.test", "http://mechant.test/rejoindre#" + i, "a.test/rejoindre#" + i, "WIFI:S:x;;"}) assertNull(s, ScannerActivity.lien(s));
+
+        // Refusé : on l'explique. Accepté puis lu : l'écran suivant montre à qui on se relie.
+        new Memoire(c).option("accord-1", true);
+        assertTrue(textes(Robolectric.buildActivity(ScannerActivity.class).setup().get()).contains("Aucune image n'est gardée"));
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.CAMERA);
+        ScannerActivity a = Robolectric.buildActivity(ScannerActivity.class).setup().get();
+        a.recu("bonjour");
+        assertTrue(textes(a).contains("pas un QR code SoundFlag") && !a.isFinishing());
+        a.recu(maison);
+        assertTrue(a.isFinishing());
+        Activity r = Robolectric.buildActivity(RejoindreActivity.class, shadowOf(a).getNextStartedActivity()).setup().get();
+        assertTrue(textes(r).contains("Boîtier de la maison") && bouton(r.findViewById(android.R.id.content), "Demander à rejoindre").isEnabled());
+    }
+
     /** Un lien piégé ne fait rien tout seul : l'adresse est montrée, et rien n'est retenu avant l'accord du serveur. */
     @Test
     public void rejoindre() {
