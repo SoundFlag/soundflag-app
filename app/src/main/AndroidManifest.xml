@@ -59,6 +59,9 @@
         <activity android:name=".BienvenueActivity" android:exported="false" />
         <activity android:name=".OreillesActivity" android:exported="false" android:label="Qui écoute ?" android:parentActivityName=".AccueilActivity" />
         <activity android:name=".HistoriqueActivity" android:exported="false" android:label="Derniers sons" android:parentActivityName=".AccueilActivity" />
+        <!-- Par-dessus l'écran verrouillé, comme l'alerte dont elle vient. -->
+        <activity android:name=".FausseActivity" android:exported="false" android:label="Fausse alerte ou pause" android:parentActivityName=".AccueilActivity" android:showWhenLocked="true" />
+        <activity android:name=".FinesseActivity" android:exported="false" android:label="Détection" android:parentActivityName=".ReglagesActivity" />
         <activity android:name=".LicencesActivity" android:exported="false" android:label="Licences" android:parentActivityName=".ReglagesActivity" />
         <activity android:name=".ReglagesActivity" android:exported="false" android:label="Réglages" android:parentActivityName=".AccueilActivity" />
 

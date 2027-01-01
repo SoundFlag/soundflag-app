@@ -38,13 +38,38 @@ final class Detecteur {
         SONS.put(Son.CHIEN, new float[] {.5f, 69, 70});
     }
 
-    /** Le vibreur passe parfois pour une alarme. Une vraie revient : il faut la reconnaître 3 fois en 10 s. */
-    private static final int PREUVES = 3;
+    /** Finesse, son par son : 0 pour ne rien rater, 4 pour le moins de fausses alertes. */
+    static final int NORMAL = 1, STRICT = 4;
+    /** Certitude demandée en plus. Une alarme n'en demande jamais plus : elle doit seulement durer. */
+    private static final float[] EN_PLUS = {-.08f, 0, .08f, .16f, .24f};
+    /** Un son qui dure est reconnu plusieurs fois en 10 s. Un coup de sonnette, lui, ne vient qu'une fois. */
+    private static final int[] FOIS = {1, 1, 2, 3, 4};
+    private static final java.util.Set<Son> DURENT = java.util.EnumSet.of(Son.BEBE, Son.TELEPHONE, Son.CHIEN);
     private static final long DELAI_PREUVES = 10_000;
+    /** Un micro-ondes bipe 5 s au plus ; un détecteur ne s'arrête pas. Millisecondes de sonnerie avant de croire à une alarme. */
+    private static final long[] TENUE = {0, 6_000, 10_000, 15_000, 20_000};
+    private static final long TENUE_MAX = 30_000, TROU = 4_000;
+    /** Ce qui compte pour la durée : le modèle appelle souvent « bip » un vrai détecteur. */
+    private static final int BIP = 475, BUZZER = 392, REVEIL = 389;
+    private static final float SONNE = .2f;
+    /** Le vibreur passe parfois pour une alarme : pendant une alerte, il faut la reconnaître 3 fois. */
+    private static final int PREUVES_ALERTE = 3;
 
-    private final java.util.ArrayDeque<Long> preuves = new java.util.ArrayDeque<>();
+    private final Map<Son, java.util.ArrayDeque<Long>> preuves = new EnumMap<>(Son.class);
+    private final java.util.function.ToIntFunction<Son> finesse;
+    /** Sonnerie en cours : début, dernier instant entendu, analyses, dont celles qui ressemblent plus à un réveil. */
+    private long debut, fin;
+    private int analyses, reveils;
     private final float[] fenetre = new float[FENETRE];
     private final Map<Son, Long> derniers = new EnumMap<>(Son.class);
+
+    Detecteur() {
+        this(s -> NORMAL);
+    }
+
+    Detecteur(java.util.function.ToIntFunction<Son> finesse) {
+        this.finesse = finesse;
+    }
 
     static boolean connait(Son s) {
         return SONS.containsKey(s);
@@ -67,24 +92,42 @@ final class Detecteur {
 
     java.util.List<Son> choisir(float[] notes, Bruit bruit, long maintenant) {
         java.util.List<Son> l = new java.util.ArrayList<>();
-        if (bruit != Bruit.ALERTE) preuves.clear();
+        if (bruit == Bruit.AUTRE) {
+            preuves.clear();
+            analyses = 0;
+        }
         for (Map.Entry<Son, float[]> e : SONS.entrySet()) {
             Son s = e.getKey();
             float[] r = e.getValue();
             if (!bruit.laisse(s)) continue;
             float note = 0;
             for (int i = 1; i < r.length; i++) note = Math.max(note, notes[(int) r[i]]);
+            int f = Math.max(0, Math.min(STRICT, finesse.applyAsInt(s)));
+            java.util.ArrayDeque<Long> p = preuves.computeIfAbsent(s, x -> new java.util.ArrayDeque<>());
+            while (!p.isEmpty() && maintenant - p.peek() > DELAI_PREUVES) p.remove();
+            boolean sur = note >= (s == Son.ALARME ? r[0] : r[0] + EN_PLUS[f]);
+            if (sur) p.add(maintenant);
+            if (s == Son.ALARME ? !tient(note, notes, f, maintenant) || p.size() < (bruit == Bruit.ALERTE ? PREUVES_ALERTE : 1)
+                    : !sur || DURENT.contains(s) && p.size() < FOIS[f]) continue;
             Long avant = derniers.get(s);
-            if (note < r[0] || avant != null && maintenant - avant < REPOS) continue;
-            if (bruit == Bruit.ALERTE) {
-                preuves.add(maintenant);
-                while (maintenant - preuves.peek() > DELAI_PREUVES) preuves.remove();
-                if (preuves.size() < PREUVES) continue;
-                preuves.clear();
-            }
+            if (avant != null && maintenant - avant < REPOS) continue;
+            p.clear();
             derniers.put(s, maintenant);
             l.add(s);
         }
         return l;
+    }
+
+    /** La sonnerie en cours dure-t-elle assez ? Si elle ressemble plus à un réveil, on attend deux fois plus, sans jamais l'écarter. */
+    private boolean tient(float alarme, float[] notes, int f, long maintenant) {
+        if (Math.max(alarme, Math.max(notes[BIP], Math.max(notes[BUZZER], notes[REVEIL]))) < SONNE) return false;
+        if (analyses == 0 || maintenant - fin > TROU) {
+            debut = maintenant;
+            analyses = reveils = 0;
+        }
+        fin = maintenant;
+        analyses++;
+        if (notes[REVEIL] >= alarme) reveils++;
+        return maintenant - debut >= (reveils * 2 > analyses ? Math.min(TENUE_MAX, TENUE[f] * 2) : TENUE[f]);
     }
 }

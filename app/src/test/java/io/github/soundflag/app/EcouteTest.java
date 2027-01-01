@@ -53,6 +53,7 @@ public class EcouteTest {
             noms = new String(z.getInputStream(z.getEntry("yamnet_label_list.txt")).readAllBytes(), StandardCharsets.UTF_8).lines().toList();
         }
         assertEquals(Detecteur.NOTES, noms.size());
+        assertEquals("Beep, bleep / Buzzer / Alarm clock", noms.get(475) + " / " + noms.get(392) + " / " + noms.get(389));
         StringBuilder l = new StringBuilder();
         for (Son s : Son.values()) if (Detecteur.connait(s)) {
             float[] r = Detecteur.reglage(s);
@@ -79,11 +80,57 @@ public class EcouteTest {
         n[350] = n[353] = n[391] = .31f;
         assertEquals("le téléphone ne doit pas s'entendre", List.of(), d.choisir(n, Detecteur.Bruit.AUTRE, 0));
         assertEquals("pendant une alerte, une alarme isolée ne suffit pas", List.of(), d.choisir(n, Detecteur.Bruit.ALERTE, 0));
-        assertEquals(List.of(), d.choisir(n, Detecteur.Bruit.ALERTE, 11_000)); // la première est trop vieille
-        assertEquals(List.of(), d.choisir(n, Detecteur.Bruit.ALERTE, 12_000));
-        assertEquals("elle insiste", List.of(Son.ALARME), d.choisir(n, Detecteur.Bruit.ALERTE, 13_000));
-        assertEquals(List.of(Son.SONNETTE, Son.PORTE), d.choisir(n, Detecteur.Bruit.AUCUN, 22_999));
-        assertEquals(List.of(Son.ALARME), d.choisir(n, Detecteur.Bruit.AUCUN, 23_000));
+        for (int t = 11_000; t < 17_000; t += 500) assertEquals("la première est trop vieille, et la suite trop courte", List.of(), d.choisir(n, Detecteur.Bruit.ALERTE, t));
+        assertEquals("elle insiste", List.of(Son.ALARME), d.choisir(n, Detecteur.Bruit.ALERTE, 17_000));
+        assertEquals(List.of(Son.SONNETTE, Son.PORTE), d.choisir(n, Detecteur.Bruit.AUCUN, 20_999));
+        for (int t = 21_500; t < 27_000; t += 500) assertEquals(List.of(), d.choisir(n, Detecteur.Bruit.AUCUN, t));
+        assertEquals(List.of(Son.ALARME), d.choisir(n, Detecteur.Bruit.AUCUN, 27_000));
+    }
+
+    /** Instant (secondes) où l'alarme part, -1 si jamais. Une analyse toutes les 0,5 s. */
+    private static double alarme(int finesse, float[] alarme, float[] bip, float reveil, int tours) {
+        Detecteur d = new Detecteur(s -> finesse);
+        for (int i = 0; i < alarme.length * tours; i++) {
+            float[] n = new float[Detecteur.NOTES];
+            n[382] = alarme[i % alarme.length];
+            n[475] = bip == null ? 0 : bip[i % bip.length];
+            n[389] = reveil;
+            if (!d.choisir(n, Detecteur.Bruit.AUCUN, i * 500L).isEmpty()) return i / 2.;
+        }
+        return -1;
+    }
+
+    /** Notes relevées avec le vrai modèle, sur un enregistrement de micro-ondes et sur des bips de détecteur. */
+    @Test
+    public void microOndesOuDetecteur() {
+        float[] four = {0, .5f, .2f, 0, 0, 0, .1f, .5f, .6f, .5f, .7f, .4f, .5f, 0, 0, 0};
+        assertEquals("micro-ondes", -1, alarme(Detecteur.NORMAL, four, null, 0, 1), 0);
+        assertEquals("ne rien rater : comme avant", .5, alarme(0, four, null, 0, 1), 0);
+        float[] fumee = {.5f, .6f, .5f, .4f, .5f, .3f, 0, 0};
+        int[] attendu = {0, 6, 10, 16, 20};
+        for (int f = 0; f <= Detecteur.STRICT; f++) assertEquals("un détecteur finit toujours par prévenir", attendu[f], alarme(f, fumee, null, 0, 20), 0);
+        assertEquals("réveil", 12, alarme(Detecteur.NORMAL, fumee, null, .9f, 20), 0);
+        assertEquals("réveil, jamais écarté", 30, alarme(Detecteur.STRICT, fumee, null, .9f, 20), 0);
+        // Bips rapides : le modèle dit surtout « bip », et rarement « alarme ».
+        float[] rare = {0, 0, 0, .33f, .1f, .33f, .1f, .15f, .15f, .2f, .1f, .2f}, bip = {.6f, .4f, .3f, .5f};
+        assertEquals(6, alarme(Detecteur.NORMAL, rare, bip, 0, 20), 0);
+    }
+
+    @Test
+    public void finesse() {
+        int[] f = {Detecteur.STRICT};
+        Detecteur d = new Detecteur(s -> f[0]);
+        float[] n = new float[Detecteur.NOTES];
+        n[349] = .5f;
+        assertEquals(List.of(), d.choisir(n, Detecteur.Bruit.AUCUN, 0));
+        f[0] = Detecteur.NORMAL; // changé pendant l'écoute
+        assertEquals(List.of(Son.SONNETTE), d.choisir(n, Detecteur.Bruit.AUCUN, 500));
+        f[0] = 3;
+        n[349] = 0;
+        n[20] = .9f;
+        assertEquals("un bébé pleure plus d'une fois", List.of(), d.choisir(n, Detecteur.Bruit.AUCUN, 1000));
+        assertEquals(List.of(), d.choisir(n, Detecteur.Bruit.AUCUN, 1500));
+        assertEquals(List.of(Son.BEBE), d.choisir(n, Detecteur.Bruit.AUCUN, 2000));
     }
 
     @Test

@@ -73,7 +73,17 @@ final class Message {
     /** « Entendu par Salon ». Vide pour une panne : le titre nomme déjà l'appareil. */
     String origine() {
         if (de.isEmpty() || son == Son.PANNE && !essai || son == Son.RETOUR) return essai ? "Essai" : "";
-        return (essai ? "Essai lancé par " : "Entendu par ") + (moi || "Ce téléphone".equals(de) ? "ce téléphone" : de);
+        return (essai ? "Essai lancé par " : "Entendu par ") + (ici() ? "ce téléphone" : de);
+    }
+
+    /** Entendu par ce téléphone. */
+    boolean ici() {
+        return moi || "Ce téléphone".equals(de);
+    }
+
+    /** Peut-on dire que c'était une fausse alerte ? */
+    boolean corrigeable() {
+        return !essai && Detecteur.connait(son);
     }
 
     boolean estVu() {

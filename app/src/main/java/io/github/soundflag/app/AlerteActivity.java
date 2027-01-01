@@ -23,6 +23,7 @@ public class AlerteActivity extends Activity {
     private LinearLayout fond, zone;
     private ImageView image;
     private TextView titre, detail;
+    private Button fausse;
     private boolean clair;
 
     @Override
@@ -67,6 +68,22 @@ public class AlerteActivity extends Activity {
         vu.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), Ecran.forme(this, 0xFFFFFFFF, 44), null));
         vu.setOnClickListener(v -> EcouteService.lancer(this, EcouteService.VU));
         fond.addView(vu, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ecran.dp(this, bas ? 72 : 112)));
+        fausse = new Button(this);
+        fausse.setText("Fausse alerte ou pause");
+        fausse.setTextSize(18);
+        fausse.setTextColor(0xFFFFFFFF);
+        fausse.setAllCaps(false);
+        fausse.setStateListAnimator(null);
+        fausse.setBackground(new RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), Ecran.forme(this, 0x33000000, 28), null));
+        fausse.setOnClickListener(v -> {
+            List<Message> l = EcouteService.actives;
+            if (l.isEmpty()) return;
+            startActivity(FausseActivity.pour(this, l.get(0)));
+            EcouteService.lancer(this, EcouteService.VU); // la personne a vu : l'alerte s'arrête, puis elle dit pourquoi
+        });
+        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ecran.dp(this, 56));
+        p2.topMargin = Ecran.dp(this, 12);
+        fond.addView(fausse, p2);
         setContentView(fond);
     }
 
@@ -108,6 +125,7 @@ public class AlerteActivity extends Activity {
         StringBuilder s = new StringBuilder(EcouteService.detail(m));
         for (Message autre : l.subList(1, Math.min(l.size(), 4))) s.append("\n\n").append(autre.titre).append("\n").append(EcouteService.detail(autre));
         detail.setText(s);
+        Ecran.montrer(fausse, m.corrigeable());
         colorer();
     }
 

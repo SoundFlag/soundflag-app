@@ -53,6 +53,8 @@ public class ReglagesActivity extends Ecran {
         page.addView(aide);
         for (Son s : Son.values()) if (s == Son.ALARME || s.reglable()) son(s);
 
+        page.addView(pilule("Réglages avancés de la détection", R.color.carte, R.color.encre, 17, () -> startActivity(new Intent(this, FinesseActivity.class))), large(8));
+
         section("La nuit");
         c = carte();
         LinearLayout heures = ligne();

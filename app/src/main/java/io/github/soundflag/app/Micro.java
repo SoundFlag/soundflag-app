@@ -30,6 +30,9 @@ class Micro implements Runnable {
 
         /** Ce que nos alertes empêchent d'entendre. */
         Detecteur.Bruit bruit();
+
+        /** Réglage de ce son, de 0 à Detecteur.STRICT. */
+        int finesse(Son s);
     }
 
     static final String BLOQUE = "micro bloqué ou pris par une autre appli";
@@ -89,7 +92,7 @@ class Micro implements Runnable {
                 return;
             }
             micro.startRecording();
-            Detecteur detecteur = new Detecteur();
+            Detecteur detecteur = new Detecteur(suivi::finesse);
             short[] bloc = new short[Detecteur.PAS];
             float[][] notes = new float[1][Detecteur.NOTES];
             int muets = 0;

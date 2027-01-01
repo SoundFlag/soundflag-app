@@ -113,6 +113,62 @@ final class Memoire {
         return s == Son.ALARME || lireOption("ici-" + s.cle(), true);
     }
 
+    /** Finesse de la détection ici, de 0 (ne rien rater) à Detecteur.STRICT (moins de fausses alertes). */
+    int finesse(Son s) {
+        return Math.max(0, Math.min(Detecteur.STRICT, lireMinute("finesse-" + s.cle(), Detecteur.NORMAL)));
+    }
+
+    void finesse(Son s, int n) {
+        minute("finesse-" + s.cle(), Math.max(0, Math.min(Detecteur.STRICT, n)));
+    }
+
+    /** Ce que ce téléphone en dit aux autres. */
+    org.json.JSONObject finesses() {
+        java.util.Map<String, Integer> l = new java.util.HashMap<>();
+        for (Son s : Son.values()) if (Detecteur.connait(s)) l.put(s.cle(), finesse(s));
+        return new org.json.JSONObject(l);
+    }
+
+    /** Une fausse alerte ne se compte qu'une fois. Le numéro d'un son d'ici change quand le serveur le connaît : pas son heure. */
+    boolean fausse(Message m) {
+        return java.util.Arrays.asList(lireTexte("fausses").split(" ")).contains(m.heure + m.son.cle());
+    }
+
+    void noterFausse(Message m) {
+        String[] l = (m.heure + m.son.cle() + " " + lireTexte("fausses")).split(" ");
+        texte("fausses", String.join(" ", java.util.Arrays.asList(l).subList(0, Math.min(l.length, HISTORIQUE_MAX))));
+    }
+
+    private static final long PAUSE_MAX = 25 * 3600_000L; // au-delà, l'horloge du téléphone a changé
+
+    /** Ce son ne prévient pas ici jusqu'à cette heure (millisecondes), 0 sinon. Jamais l'alarme. */
+    long pause(Son s) {
+        long fin = s.reglable() ? p.getLong("pause-" + s.cle(), 0) : 0, t = System.currentTimeMillis();
+        return fin > t && fin - t < PAUSE_MAX ? fin : 0;
+    }
+
+    void pause(Son s, long fin) {
+        p.edit().putLong("pause-" + s.cle(), fin).apply();
+    }
+
+    /** « Bébé qui pleure jusqu'à 15:30 », un par son en pause. */
+    List<String> pauses() {
+        List<String> l = new ArrayList<>();
+        for (Son s : Son.values()) if (pause(s) > 0) l.add(s.nom + " jusqu'à " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(pause(s))));
+        return l;
+    }
+
+    /** Fin de la nuit la plus proche. */
+    long demainMatin() {
+        Calendar c = Calendar.getInstance();
+        int m = lireMinute("nuit-fin", NUIT_FIN);
+        c.set(Calendar.HOUR_OF_DAY, m / 60);
+        c.set(Calendar.MINUTE, m % 60);
+        c.set(Calendar.SECOND, 0);
+        if (c.getTimeInMillis() <= System.currentTimeMillis()) c.add(Calendar.DATE, 1);
+        return c.getTimeInMillis();
+    }
+
     /** Ce téléphone suit-il cet appareil ? Une alarme passe toujours. */
     boolean suit(long appareil) {
         return lireOption("suit-" + appareil, true);

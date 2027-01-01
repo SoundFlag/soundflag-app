@@ -33,7 +33,7 @@ public class AccueilActivity extends Ecran {
     private static final Son[] ESSAIS = {Son.ALARME, Son.SONNETTE, Son.PORTE, Son.BEBE, Son.VERRE, Son.TELEPHONE, Son.CHIEN};
     private static final int RECENTS = 5;
     private final Runnable maj = this::afficher;
-    private LinearLayout etat, pieces, historique;
+    private LinearLayout etat, pieces, historique, pauses;
     private ImageView signe;
     private TextView titre, detail;
     private LinearLayout panneau;
@@ -94,6 +94,8 @@ public class AccueilActivity extends Ecran {
         });
         silence = manque("« Ne pas déranger » peut couper l'alerte", () -> startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS)));
         nouvelle = manque("Mise à jour disponible", () -> MiseAJour.montrer(this, memoire));
+        pauses = colonne();
+        page.addView(pauses);
         bouton("Faire un essai", this::essayer);
         page.addView(pilule("Qui écoute ?", R.color.carte, R.color.encre, 17, () -> startActivity(new Intent(this, OreillesActivity.class))), large(8));
         section("Derniers sons");
@@ -255,6 +257,18 @@ public class AccueilActivity extends Ecran {
         effet.setText(dehors ? "Simple notification. L'alarme sonne toujours." : hors ? "Tu ne recevras pas d'alerte." : "Alertes complètes.");
         lieu.setText(memoire.dehors() ? "Je suis rentré" : "Je suis dehors");
         montrer(vu, !EcouteService.actives.isEmpty());
+        pauses.removeAllViews();
+        for (Son s : Son.values()) if (memoire.pause(s) > 0) {
+            LinearLayout l = rangee(s, s.nom, "En pause jusqu'à " + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(memoire.pause(s))));
+            l.setBackground(forme(this, getColor(R.color.carte), 20));
+            l.setPadding(dp(14), dp(6), dp(10), dp(6));
+            l.addView(pilule("Reprendre", R.color.creux, R.color.encre, 15, () -> {
+                memoire.pause(s, 0);
+                EcouteService.lancer(this, null);
+                afficher();
+            }));
+            pauses.addView(l, large(8));
+        }
         montrer(micro, memoire.ecouteIci() && !EcouteService.micPermis(this));
         montrer(notifications, !notificationsPermises());
         montrer(batterie, !sansLimite());

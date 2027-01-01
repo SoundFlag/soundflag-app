@@ -290,6 +290,26 @@ public class EcransTest {
         attendre(() -> "maison".equals(m.ou()));
         assertEquals(R.drawable.ic_maison, shadowOf(n).getNotification(1).getSmallIcon().getResId());
 
+        // Fausse alerte entendue par Bob : c'est lui qui se règle. Et un autre téléphone peut régler celui-ci.
+        Message deBob = m.historique().get(0);
+        Activity fausse = Robolectric.buildActivity(FausseActivity.class, FausseActivity.pour(c, deBob)).setup().get();
+        assertTrue(textes(fausse), textes(fausse).contains("doit d'abord être mis à jour"));
+        k.getOutputStream().write(("{\"type\":\"boitiers\",\"liste\":[{\"id\":2,\"nom\":\"Bob\",\"ok\":true,\"finesse\":{\"alarme\":1,\"chien\":4}}]}\n").getBytes());
+        attendre(() -> m.boitiers().toString().contains("finesse"));
+        fausse = Robolectric.buildActivity(FausseActivity.class, FausseActivity.pour(c, deBob)).setup().get();
+        bouton(fausse.findViewById(android.R.id.content), "C'était une fausse alerte").performClick();
+        service.withIntent(shadowOf(RuntimeEnvironment.getApplication()).getNextStartedService()).startCommand(0, 7);
+        attendre(() -> demandes.contains("/api/finesse {\"alerte\":9}") && m.fausse(deBob));
+        assertEquals("ce téléphone-ci ne change pas", Detecteur.NORMAL, m.finesse(Son.ALARME));
+        demandes.clear();
+        k.getOutputStream().write(("{\"id\":10,\"type\":\"finesse\",\"heure\":1,\"appareil\":1,\"moi\":true,\"cle\":\"bebe\",\"texte\":\"+\"}\n{\"id\":11,\"type\":\"finesse\",\"heure\":1,\"appareil\":2,\"cle\":\"chien\",\"texte\":\"4\"}\n"
+                + "{\"id\":12,\"type\":\"finesse\",\"heure\":1,\"appareil\":1,\"moi\":true,\"cle\":\"porte\",\"texte\":\"bof\"}\n").getBytes());
+        attendre(() -> m.depuis() == 12);
+        assertEquals("2 1 1", m.finesse(Son.BEBE) + " " + m.finesse(Son.CHIEN) + " " + m.finesse(Son.PORTE));
+        attendre(() -> demandes.stream().anyMatch(d -> d.startsWith("/api/vivant") && d.contains("\"bebe\":2")));
+        Activity fin = Robolectric.buildActivity(FinesseActivity.class).setup().get();
+        assertTrue(textes(fin), textes(fin).contains("Ce téléphone") && textes(fin).contains("Bébé qui pleure : un peu plus strict") && textes(fin).contains("Bob") && textes(fin).contains("Chien : très strict"));
+
         // Écoute coupée : le serveur le sait, ce n'est pas une panne.
         m.option("ecoute-ici", false);
         service.startCommand(0, 4);
@@ -638,6 +658,69 @@ public class EcransTest {
         f.addDataScheme(scheme);
         f.addDataAuthority(hote, null);
         shadowOf(c.getPackageManager()).addIntentFilterForActivity(n, f);
+    }
+
+    /** Mal reconnu, ou bien reconnu mais pas voulu maintenant : deux choses différentes. */
+    @Test
+    public void fausseAlerteOuPause() {
+        Memoire m = new Memoire(c);
+        m.option("ecoute-ici", true);
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class, new Intent()).create().startCommand(0, 1);
+        shadowOf(Looper.getMainLooper()).idle();
+        Micro.Suivi micro = micros.get(0).suivi;
+        micro.entendu(Son.BEBE);
+        shadowOf(Looper.getMainLooper()).idle();
+        AlerteActivity a = Robolectric.buildActivity(AlerteActivity.class).setup().get();
+        while (shadowOf(RuntimeEnvironment.getApplication()).getNextStartedService() != null) { /* déjà traités */ }
+        bouton(a.findViewById(android.R.id.content), "Fausse alerte ou pause").performClick();
+        Intent page = shadowOf(a).getNextStartedActivity();
+        service.withIntent(shadowOf(RuntimeEnvironment.getApplication()).getNextStartedService()).startCommand(0, 2);
+        assertTrue("l'alerte s'arrête tout de suite", EcouteService.actives.isEmpty() && a.isFinishing());
+
+        Activity f = Robolectric.buildActivity(FausseActivity.class, page).setup().get();
+        assertTrue(textes(f), textes(f).contains("Bébé qui pleure") && textes(f).contains("Attention : si c'était vraiment ce son"));
+        bouton(f.findViewById(android.R.id.content), "1 heure").performClick();
+        assertTrue(f.isFinishing() && m.pause(Son.BEBE) > 0);
+        assertEquals("une pause ne change pas la détection", Detecteur.NORMAL, micro.finesse(Son.BEBE));
+        service.withIntent(new Intent()).startCommand(0, 3);
+        assertTrue(notification(), notification().contains("En pause : Bébé qui pleure jusqu'à "));
+        shadowOf(Looper.getMainLooper()).idleFor(5, java.util.concurrent.TimeUnit.SECONDS); // juste après une alerte, on n'écoute pas encore
+        micro.entendu(Son.BEBE);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue("rien ne sonne, mais on le retrouve", EcouteService.actives.isEmpty() && m.historique().size() == 2);
+        micro.entendu(Son.SONNETTE);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("les autres sons préviennent toujours", 1, EcouteService.actives.size());
+        service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 4);
+        Activity accueil = Robolectric.buildActivity(AccueilActivity.class).setup().get();
+        assertTrue(textes(accueil).contains("En pause jusqu'à"));
+        bouton(accueil.findViewById(android.R.id.content), "Reprendre").performClick();
+        assertTrue(m.pause(Son.BEBE) == 0 && !textes(accueil).contains("En pause jusqu'à"));
+        m.pause(Son.BEBE, System.currentTimeMillis() + 90L * 86400_000);
+        assertEquals("horloge changée : pas de pause sans fin", 0, m.pause(Son.BEBE));
+        assertTrue(m.demainMatin() > System.currentTimeMillis() && m.demainMatin() - System.currentTimeMillis() <= 86400_000);
+
+        f = Robolectric.buildActivity(FausseActivity.class, page).setup().get();
+        bouton(f.findViewById(android.R.id.content), "C'était une fausse alerte").performClick();
+        assertEquals("un cran de plus", 2, micro.finesse(Son.BEBE));
+        f = Robolectric.buildActivity(FausseActivity.class, page).setup().get();
+        assertNull("une seule fois par alerte", bouton(f.findViewById(android.R.id.content), "C'était une fausse alerte"));
+        assertTrue(textes(Robolectric.buildActivity(HistoriqueActivity.class).setup().get()).contains("Fausse alerte\n"));
+
+        // L'alarme : jamais en pause, et toujours entendue.
+        m.pause(Son.ALARME, System.currentTimeMillis() + 60_000);
+        assertEquals(0, m.pause(Son.ALARME));
+        f = Robolectric.buildActivity(FausseActivity.class, FausseActivity.pour(c, Message.locale(-5, Son.ALARME, false))).setup().get();
+        assertTrue(textes(f).contains("Une alarme ne se met pas en pause") && textes(f).contains("Une vraie alarme préviendra toujours"));
+        assertNull(bouton(f.findViewById(android.R.id.content), "1 heure"));
+        assertTrue("un essai ne se corrige pas", Robolectric.buildActivity(FausseActivity.class, FausseActivity.pour(c, Message.locale(-6, Son.CHIEN, true))).create().get().isFinishing());
+
+        Activity r = Robolectric.buildActivity(FinesseActivity.class).setup().get();
+        assertTrue(textes(r), textes(r).contains("Bébé qui pleure : un peu plus strict") && textes(r).contains("Alarme : normal"));
+        bouton(r.findViewById(android.R.id.content), "Tout remettre sur normal").performClick();
+        assertEquals(Detecteur.NORMAL, m.finesse(Son.BEBE));
+        service.destroy();
     }
 
     @Test

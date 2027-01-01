@@ -39,7 +39,7 @@ import org.json.JSONObject;
 
 /** Tourne en permanence : écoute le serveur, le micro si la personne l'a demandé, et tient l'alerte jusqu'à « J'ai vu ». */
 public class EcouteService extends Service {
-    static final String VU = "vu", REMONTRER = "remontrer", ESSAI = "essai", ARRETER = "arreter", LIEU = "lieu";
+    static final String VU = "vu", REMONTRER = "remontrer", ESSAI = "essai", ARRETER = "arreter", LIEU = "lieu", REGLER = "regler";
     static final String BIEN = "Synchronisé", SEUL = "Sans serveur";
     /** Micro de ce téléphone : DEBUT, ENTEND, ou le problème. */
     static final String DEBUT = "démarrage", ENTEND = "entend";
@@ -95,6 +95,12 @@ public class EcouteService extends Service {
     static void lancer(Context c, String action, Son son) {
         if (!new Memoire(c).utile()) return;
         c.startForegroundService(new Intent(c, EcouteService.class).setAction(action).putExtra("cle", son == null ? null : son.cle()));
+    }
+
+    /** Change la finesse d'un autre appareil. n : le nouveau réglage. alerte, si ce n'est pas 0 : cette alerte était fausse, un cran de plus. */
+    static void regler(Context c, long appareil, Son s, int n, long alerte) {
+        if (!new Memoire(c).utile()) return;
+        c.startForegroundService(new Intent(c, EcouteService.class).setAction(REGLER).putExtra("cle", s.cle()).putExtra("appareil", appareil).putExtra("niveau", n).putExtra("alerte", alerte));
     }
 
     /** Une notification dit toujours l'état, même quand plus rien ne tourne. */
@@ -261,6 +267,8 @@ public class EcouteService extends Service {
         if (VU.equals(action)) vu();
         else if (LIEU.equals(action)) poster("/api/lieu", new JSONObject(Collections.singletonMap("dehors", !memoire.dehors())), "Pas changé", null);
         else if (ESSAI.equals(action)) essai(i.getStringExtra("cle"));
+        else if (REGLER.equals(action)) regler(i);
+        suivrePauses.run();
         montrer();
         return START_STICKY;
     }
@@ -307,6 +315,11 @@ public class EcouteService extends Service {
                 @Override
                 public Detecteur.Bruit bruit() {
                     return EcouteService.this.bruit();
+                }
+
+                @Override
+                public int finesse(Son s) {
+                    return memoire.finesse(s);
                 }
             });
             new Thread(micro, "micro").start();
@@ -375,7 +388,7 @@ public class EcouteService extends Service {
                 memoire.option("annonce", true); // jusqu'à ce que le serveur sache que c'est fini
                 JSONObject o = new JSONObject();
                 try {
-                    o.put("ecoute", relaie).put("micro", entend);
+                    o.put("ecoute", relaie).put("micro", entend).put("finesse", memoire.finesses());
                 } catch (JSONException e) {
                     throw new IllegalStateException(e);
                 }
@@ -499,6 +512,14 @@ public class EcouteService extends Service {
                 notifs.notify(N_ECOUTE, notifEcoute());
                 rafraichir();
             } else if ("demande".equals(type)) demande(o.getString("nom"));
+            else if ("finesse".equals(type)) {
+                Son s = Son.de(o.optString("cle"));
+                String n = o.optString("texte");
+                memoire.depuis(o.getLong("id"));
+                if (!o.optBoolean("moi") || !Detecteur.connait(s)) return;
+                memoire.finesse(s, n.equals("+") ? memoire.finesse(s) + 1 : Integer.parseInt(n));
+                vivre.run(); // les autres voient le nouveau réglage
+            }
             else {
                 Message m = Message.lire(o);
                 if (m == null) return;
@@ -509,7 +530,7 @@ public class EcouteService extends Service {
                 else alerter(m);
                 memoire.depuis(m.id); // seulement après avoir retenu l'alerte
             }
-        } catch (JSONException e) {
+        } catch (JSONException | NumberFormatException e) {
             // message d'une version plus récente du serveur : ignoré
         }
     }
@@ -579,6 +600,10 @@ public class EcouteService extends Service {
     private void alerter(Message m) {
         if (m.appareil != 0 && m.son != Son.ALARME && !memoire.suit(m.appareil)) return;
         if (!memoire.ajouter(m)) return;
+        if (!m.essai && memoire.pause(m.son) > 0) { // en pause : dans l'historique seulement
+            rafraichir();
+            return;
+        }
         Son.Mode mode = m.son.mode(memoire.mode(m.son), memoire.nuit() && !memoire.laNuit(m.son));
         boolean insister = !m.loin || m.son == Son.ALARME; // loin du son : une simple notification, sauf l'alarme
         if (mode == Son.Mode.CONTINU && insister && !m.tropVieux(System.currentTimeMillis() / 1000)) {
@@ -589,7 +614,9 @@ public class EcouteService extends Service {
         } else if (mode != Son.Mode.RIEN) {
             notifs.notify("son", (int) m.id, new Notification.Builder(this, voie("info", memoire.sonne(m.son))).setSmallIcon(R.drawable.oreille)
                     .setContentTitle(m.son.image + " " + m.titre).setContentText(detail(m))
-                    .setAutoCancel(true).setContentIntent(ouvrir(AccueilActivity.class)).build());
+                    .setAutoCancel(true).setContentIntent(ouvrir(AccueilActivity.class))
+                    .setActions(!m.corrigeable() ? new Notification.Action[0] : new Notification.Action[] {new Notification.Action.Builder(null, "Fausse alerte ou pause",
+                            PendingIntent.getActivity(this, (int) m.id, FausseActivity.pour(this, m), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build()}).build());
         }
         rafraichir();
     }
@@ -652,6 +679,35 @@ public class EcouteService extends Service {
         });
     }
 
+    private void regler(Intent i) {
+        JSONObject o = new JSONObject();
+        long alerte = i.getLongExtra("alerte", 0);
+        try {
+            if (alerte != 0) o.put("alerte", alerte);
+            else o.put("appareil", i.getLongExtra("appareil", 0)).put("cle", i.getStringExtra("cle")).put("niveau", i.getIntExtra("niveau", 1));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        poster("/api/finesse", o, "Réglage pas changé", alerte == 0 ? null : r -> {
+            for (Message m : memoire.historique()) if (m.id == alerte) memoire.noterFausse(m);
+            Toast.makeText(this, FausseActivity.COMPRIS, Toast.LENGTH_LONG).show();
+            rafraichir();
+        });
+    }
+
+    /** Dit les pauses en cours, et leur fin. */
+    private final Runnable suivrePauses = new Runnable() {
+        @Override
+        public void run() {
+            h.removeCallbacks(this);
+            long fin = Long.MAX_VALUE;
+            for (Son s : Son.values()) if (memoire.pause(s) > 0) fin = Math.min(fin, memoire.pause(s));
+            if (fin < Long.MAX_VALUE) h.postDelayed(this, Math.max(1000, fin - System.currentTimeMillis() + 500));
+            notifs.notify(N_ECOUTE, notifEcoute());
+            rafraichir();
+        }
+    };
+
     /** Passe par le serveur, s'il y en a un, pour vérifier toute la chaîne. */
     private void essai(String cle) {
         if (jeton == null) entendre(Son.de(cle), true);
@@ -688,6 +744,7 @@ public class EcouteService extends Service {
         if (ou.equals("dehors") && !hors) l.add("Tu es dehors : simple notification, sauf pour l'alarme");
         if (!o.isEmpty()) l.add(o.replaceAll("(🟢|🟡|🔴) ", "").replace("\n", " · "));
         if (ici == null) l.add("Ce téléphone n'écoute pas");
+        for (String p : memoire.pauses()) l.add("En pause : " + p);
         if (seul) l.add("Pas relié à un serveur");
         else if (personne) l.add(etat);
         return permanente(this, ou.equals("dehors") && !hors ? R.drawable.ic_dehors : chezSoi ? R.drawable.ic_maison : R.drawable.oreille, titre, String.join(" · ", l));
