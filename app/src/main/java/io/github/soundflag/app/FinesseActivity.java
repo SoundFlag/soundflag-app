@@ -51,7 +51,7 @@ public class FinesseActivity extends Ecran {
     private void appareil(String nom, long id, JSONObject finesse) {
         section(nom);
         LinearLayout c = carte();
-        List<SeekBar> barres = new ArrayList<>();
+        List<Runnable> normal = new ArrayList<>(), ancienne = new ArrayList<>();
         for (Son s : Son.values()) {
             if (!Detecteur.connait(s)) continue;
             int n = finesse == null ? memoire.finesse(s) : Math.max(0, Math.min(Detecteur.STRICT, finesse.optInt(s.cle(), Detecteur.NORMAL)));
@@ -99,8 +99,13 @@ public class FinesseActivity extends Ecran {
                 }
             });
             c.addView(v, large(0));
-            barres.add(v);
+            normal.add(() -> v.setProgress(Detecteur.NORMAL));
+            ancienne.add(() -> v.setProgress(s == Son.ALARME ? 0 : Detecteur.NORMAL)); // seule l'alarme a changé
         }
-        c.addView(pilule("Tout remettre sur normal", R.color.creux, R.color.encre, 15, () -> barres.forEach(v -> v.setProgress(Detecteur.NORMAL))), large(10));
+        c.addView(pilule("Tout remettre sur normal", R.color.creux, R.color.encre, 15, () -> normal.forEach(Runnable::run)), large(10));
+        c.addView(pilule("Revenir à l'ancienne détection", R.color.creux, R.color.encre, 15, () -> ancienne.forEach(Runnable::run)), large(8));
+        TextView t = note("Ancienne détection : l'alarme prévient dès le premier bip, même celui d'un micro-ondes.");
+        t.setPadding(0, dp(8), 0, 0);
+        c.addView(t);
     }
 }

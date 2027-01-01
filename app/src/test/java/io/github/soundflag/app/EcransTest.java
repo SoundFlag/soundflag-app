@@ -718,8 +718,13 @@ public class EcransTest {
 
         Activity r = Robolectric.buildActivity(FinesseActivity.class).setup().get();
         assertTrue(textes(r), textes(r).contains("Bébé qui pleure : un peu plus strict") && textes(r).contains("Alarme : normal"));
+        bouton(r.findViewById(android.R.id.content), "Revenir à l'ancienne détection").performClick();
+        assertEquals("0 1 1", m.finesse(Son.ALARME) + " " + m.finesse(Son.BEBE) + " " + m.finesse(Son.SONNETTE));
+        assertEquals("l'écoute en cours le sait", 0, micro.finesse(Son.ALARME));
+        m.finesse(Son.CHIEN, 3);
+        r = Robolectric.buildActivity(FinesseActivity.class).setup().get();
         bouton(r.findViewById(android.R.id.content), "Tout remettre sur normal").performClick();
-        assertEquals(Detecteur.NORMAL, m.finesse(Son.BEBE));
+        for (Son s : Son.values()) assertEquals(Detecteur.NORMAL, m.finesse(s));
         service.destroy();
     }
 
