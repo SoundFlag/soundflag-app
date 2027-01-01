@@ -29,7 +29,7 @@ final class Memoire {
     /** Nouveau serveur : on repart de zéro, les réglages restent. */
     void relier(String adresse, String jeton) {
         p.edit().putString("adresse", adresse).putString("jeton", jeton)
-                .remove("depuis").remove("historique").remove("actives").remove("boitiers").remove("annonce").remove("lieu").remove("dehors").commit();
+                .remove("depuis").remove("historique").remove("actives").remove("boitiers").remove("annonce").remove("lieu").remove("ou").remove("dehors").commit();
     }
 
     void oublier() {
@@ -73,8 +73,13 @@ final class Memoire {
         return serveurRecent() && lireOption("dehors", false);
     }
 
-    void lieu(boolean dehors) {
-        p.edit().putBoolean("lieu", true).putBoolean("dehors", dehors).apply();
+    /** Où est ce téléphone : « maison », « dehors », « ? » si le serveur hésite, vide s'il ne le dit pas. */
+    String ou() {
+        return !serveurRecent() ? "" : dehors() ? "dehors" : p.getString("ou", "");
+    }
+
+    void lieu(boolean dehors, String ou) {
+        p.edit().putBoolean("lieu", true).putBoolean("dehors", dehors).putString("ou", ou).apply();
     }
 
     /** Derniers appareils annoncés par le serveur. */

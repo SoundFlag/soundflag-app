@@ -97,14 +97,14 @@ public class EcouteService extends Service {
             return;
         }
         canal(n, "ecoute", "État de la connexion", NotificationManager.IMPORTANCE_LOW);
-        n.notify(N_ARRET, permanente(c, "⚠️ SoundFlag ne te prévient pas", "Ce téléphone n'écoute pas · Pas relié à un serveur"));
+        n.notify(N_ARRET, permanente(c, R.drawable.cloche, "⚠️ SoundFlag ne te prévient pas", "Ce téléphone n'écoute pas · Pas relié à un serveur"));
     }
 
-    private static Notification permanente(Context c, String titre, String texte) {
+    private static Notification permanente(Context c, int icone, String titre, String texte) {
         // Depuis Android 14, on peut la balayer : elle revient.
         PendingIntent retour = PendingIntent.getBroadcast(c, 0, new Intent(c, DemarrageReceiver.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent ouvrir = PendingIntent.getActivity(c, 0, new Intent(c, AccueilActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(c, "ecoute").setSmallIcon(R.drawable.cloche).setContentTitle(titre).setContentText(texte)
+        return new Notification.Builder(c, "ecoute").setSmallIcon(icone).setContentTitle(titre).setContentText(texte)
                 .setStyle(new Notification.BigTextStyle().bigText(texte)).setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setOngoing(true).setShowWhen(false).setContentIntent(ouvrir).setDeleteIntent(retour).build();
     }
@@ -349,7 +349,7 @@ public class EcouteService extends Service {
             if ("debut".equals(type)) memoire.depuis(o.getLong("dernier"));
             else if ("boitiers".equals(type)) montrerBoitiers(o.getJSONArray("liste"));
             else if ("lieu".equals(type)) {
-                memoire.lieu(o.getBoolean("dehors"));
+                memoire.lieu(o.getBoolean("dehors"), o.optString("ou"));
                 notifs.notify(N_ECOUTE, notifEcoute());
                 rafraichir();
             } else if ("demande".equals(type)) demande(o.getString("nom"));
@@ -528,12 +528,14 @@ public class EcouteService extends Service {
         boolean seul = SEUL.equals(etat), entend = o.contains("🟢"), personne = !entend && !DEBUT.equals(ici) && (seul || BIEN.equals(etat));
         String titre = personne ? "⚠️ Personne n'écoute" : !entend ? etat : seul ? "À l'écoute" : etat + " et à l'écoute";
         List<String> l = new ArrayList<>();
-        if (memoire.dehors()) l.add("Tu es dehors : simple notification, sauf pour l'alarme");
+        String ou = memoire.ou();
+        if (ou.equals("maison")) l.add("Tu es à la maison");
+        if (ou.equals("dehors")) l.add("Tu es dehors : simple notification, sauf pour l'alarme");
         if (!o.isEmpty()) l.add(o.replaceAll("(🟢|🟡|🔴) ", "").replace("\n", " · "));
         if (ici == null) l.add("Ce téléphone n'écoute pas");
         if (seul) l.add("Pas relié à un serveur");
         else if (personne) l.add(etat);
-        return permanente(this, titre, String.join(" · ", l));
+        return permanente(this, ou.equals("dehors") ? R.drawable.ic_dehors : ou.equals("maison") ? R.drawable.ic_maison : R.drawable.cloche, titre, String.join(" · ", l));
     }
 
     /** Une ligne par appareil qui écoute : ce téléphone, puis les autres si le serveur répond. */

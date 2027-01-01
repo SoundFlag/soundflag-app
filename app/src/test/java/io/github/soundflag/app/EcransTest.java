@@ -240,12 +240,16 @@ public class EcransTest {
         android.app.NotificationManager n = c.getSystemService(android.app.NotificationManager.class);
         assertTrue(shadowOf(n).getNotification("son", 8) != null && shadowOf(n).getNotification(7).extras.getCharSequence("android.title").toString().contains("Zoé"));
         assertTrue(notification().contains("Tu es dehors"));
+        assertEquals(R.drawable.ic_dehors, shadowOf(n).getNotification(1).getSmallIcon().getResId());
         k.getOutputStream().write(("{\"id\":9" + de + "\"appareil\":2,\"loin\":true,\"cle\":\"alarme\"}\n").getBytes());
         attendre(() -> m.depuis() == 9);
         assertEquals(1, EcouteService.actives.size());
         demandes.clear();
         service.withIntent(new Intent().setAction(EcouteService.LIEU)).startCommand(0, 6);
         attendre(() -> demandes.contains("/api/lieu {\"dehors\":false}"));
+        k.getOutputStream().write("{\"type\":\"lieu\",\"dehors\":false,\"ou\":\"maison\"}\n".getBytes());
+        attendre(() -> "maison".equals(m.ou()));
+        assertEquals(R.drawable.ic_maison, shadowOf(n).getNotification(1).getSmallIcon().getResId());
 
         // Écoute coupée : le serveur le sait, ce n'est pas une panne.
         m.option("ecoute-ici", false);
