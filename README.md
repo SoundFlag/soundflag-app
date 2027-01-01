@@ -47,6 +47,7 @@ Le téléphone qui écoute doit être posé dans la pièce, branché si possible
 - **Maison ou dehors** : loin de la maison, un son ordinaire arrive en simple notification. Une alarme sonne toujours. Dans le doute, l'alerte est complète.
 - **Ajouter un téléphone** : un QR code sur un téléphone déjà relié, puis un accord sur la page de gestion.
 - **Pas de silence trompeur** : l'appli prévient si le micro, un appareil ou le serveur ne répond plus.
+- **Mises à jour** : l'appli prévient quand une nouvelle version existe, et dit ce qui change. Rien ne s'installe tout seul.
 - **Lisible** : gros textes, contrastes forts, mode sombre, et l'appli suit la taille de texte du téléphone.
 
 ## Installer
@@ -74,9 +75,10 @@ Empreinte SHA-256 du certificat de signature, à comparer avec `apksigner verify
 - Aucune publicité, aucun suivi.
 - **Le micro ne sert que si tu le demandes**, et tu peux le couper à tout moment.
 - **Le son ne quitte jamais le téléphone.** Il est analysé sur place, environ une seconde à la fois, puis oublié. Rien n'est enregistré.
-- Sans serveur, l'appli n'envoie rien du tout. Avec un serveur, elle lui envoie le nom du téléphone, le nom du son reconnu (« Sonnette »), l'état de l'écoute, tes « J'ai vu », et si tu es en Wi-Fi ou en réseau mobile. Jamais de son, jamais de position. Pour savoir si tu es à la maison, le serveur compare les connexions internet des téléphones, sans les enregistrer.
+- Sans serveur, l'appli n'envoie rien sur toi ni sur tes sons. Avec un serveur, elle lui envoie le nom du téléphone, le nom du son reconnu (« Sonnette »), l'état de l'écoute, tes « J'ai vu », et si tu es en Wi-Fi ou en réseau mobile. Jamais de son, jamais de position. Pour savoir si tu es à la maison, le serveur compare les connexions internet des téléphones, sans les enregistrer.
 - Avec un relais, les messages entre les téléphones et le boîtier passent par internet, chiffrés : le relais ne peut pas les lire. Il voit les adresses internet, les heures de connexion et la taille des messages.
-- Elle ne parle qu'au boîtier, au relais ou au serveur que tu as choisis. Aucune adresse n'est fournie par défaut.
+- Une fois par jour, elle demande à GitHub le numéro de la dernière version. GitHub voit l'adresse internet du téléphone. Cela se coupe dans les réglages.
+- À part cela, elle ne parle qu'au boîtier, au relais ou au serveur que tu as choisis. Aucune adresse n'est fournie par défaut.
 
 | Autorisation | Pourquoi |
 |---|---|
@@ -86,7 +88,7 @@ Empreinte SHA-256 du certificat de signature, à comparer avec `apksigner verify
 | Vibration | Prévenir sans le son |
 | Activité en arrière-plan, sans économie de batterie | Écouter et recevoir une alerte quand le téléphone dort |
 | Démarrage du téléphone | Se reconnecter, ou rappeler d'ouvrir l'appli |
-| Réseau | Joindre ton boîtier ou ton serveur, si tu en as un |
+| Réseau | Joindre ton boîtier ou ton serveur, si tu en as un, et voir s'il y a une mise à jour |
 
 ## Construire
 

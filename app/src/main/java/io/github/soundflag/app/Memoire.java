@@ -147,6 +147,14 @@ final class Memoire {
     }
 
     /** Heures de nuit, en minutes depuis minuit. */
+    String lireTexte(String nom) {
+        return p.getString(nom, "");
+    }
+
+    void texte(String nom, String valeur) {
+        p.edit().putString(nom, valeur).apply();
+    }
+
     int lireMinute(String nom, int defaut) {
         return p.getInt(nom, defaut);
     }

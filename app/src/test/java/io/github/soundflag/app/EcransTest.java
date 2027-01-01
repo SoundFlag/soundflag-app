@@ -432,6 +432,71 @@ public class EcransTest {
         assertTrue(textes(Robolectric.buildActivity(AccueilActivity.class).setup().get()).contains("Rien pour l'instant"));
     }
 
+    @Test(timeout = 30000)
+    public void miseAJour() throws Exception {
+        assertTrue(MiseAJour.plusRecente("0.10.10", "0.10.9") && MiseAJour.plusRecente("1.0", "0.99.9") && !MiseAJour.plusRecente("0.10.4", "0.10.4") && !MiseAJour.plusRecente("0.9.9", "0.10") && !MiseAJour.plusRecente("", "0.1"));
+        assertEquals("• Son : plus fort, voir ici\n\nFin", MiseAJour.lisible("- **Son** : plus fort, voir [ici](https://x.org)\r\n\r\nFin\r\n"));
+        String[] reponse = {"HTTP/1.1 200 OK", "{\"tag_name\":\"v99.1\",\"body\":\"- **Nouveau** son\"}"};
+        java.util.concurrent.atomic.AtomicInteger vues = new java.util.concurrent.atomic.AtomicInteger();
+        java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress());
+        Thread t = new Thread(() -> {
+            while (!s.isClosed()) try (java.net.Socket k = s.accept()) {
+                java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(k.getInputStream()));
+                while (!r.readLine().isEmpty()) { /* en-têtes */ }
+                vues.incrementAndGet();
+                k.getOutputStream().write((reponse[0] + "\r\nConnection: close\r\n\r\n" + reponse[1]).getBytes());
+            } catch (java.io.IOException e) { return; }
+        });
+        t.setDaemon(true);
+        t.start();
+        String vraie = MiseAJour.source;
+        MiseAJour.source = "http://127.0.0.1:" + s.getLocalPort() + "/";
+        try {
+            Memoire m = new Memoire(c);
+            m.option("ecoute-ici", true);
+            NotificationManager n = c.getSystemService(NotificationManager.class);
+            ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class, new Intent()).create();
+            shadowOf(Looper.getMainLooper()).idleFor(301, java.util.concurrent.TimeUnit.SECONDS);
+            for (int i = 0; i < 200 && shadowOf(n).getNotification(9) == null; i++) { Thread.sleep(25); shadowOf(Looper.getMainLooper()).idle(); }
+            assertEquals("SoundFlag : mise à jour 99.1", shadowOf(n).getNotification(9).extras.getCharSequence("android.title").toString());
+            n.cancel(9);
+            EcouteService.annoncerMaj(c);
+            assertNull("annoncée une seule fois", shadowOf(n).getNotification(9));
+            shadowOf(Looper.getMainLooper()).idleFor(3, java.util.concurrent.TimeUnit.HOURS);
+            Thread.sleep(300);
+            assertEquals("une fois par jour", 1, vues.get());
+            service.destroy();
+
+            Activity a = Robolectric.buildActivity(AccueilActivity.class).setup().get();
+            assertTrue(textes(a).contains("Mise à jour disponible"));
+            MiseAJour.montrer(a, m);
+            android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertTrue(shadowOf(d).getMessage().toString().startsWith("• Nouveau son"));
+            d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals("https://github.com/soundflag/soundflag-app/releases/download/v99.1/soundflag-99.1.apk", shadowOf(a).getNextStartedActivity().getDataString());
+
+            reponse[1] = "{\"tag_name\":\"v" + MiseAJour.installee(c) + "\",\"body\":\"\"}";
+            Activity g = Robolectric.buildActivity(ReglagesActivity.class).setup().get();
+            bouton(g.findViewById(android.R.id.content), "Chercher maintenant").performClick();
+            for (int i = 0; i < 200 && !textes(g).contains("Tu as la dernière version"); i++) { Thread.sleep(25); shadowOf(Looper.getMainLooper()).idle(); }
+            assertTrue(textes(g).contains("Tu as la dernière version"));
+            for (String faux : new String[] {"{}", "{\"tag_name\":\"v9/../../x\"}", "pas du json"}) {
+                reponse[1] = faux;
+                try { MiseAJour.verifier(m); org.junit.Assert.fail(faux); } catch (java.io.IOException e) { /* refusé */ }
+            }
+            reponse[1] = "{\"tag_name\":\"v99.2\",\"body\":\"\"}";
+            MiseAJour.verifier(m);
+            assertEquals("99.2", MiseAJour.disponible(c, m));
+            m.option("maj", false);
+            assertNull("coupé dans les réglages", MiseAJour.disponible(c, m));
+            assertTrue(!MiseAJour.aVerifier(m));
+        } finally {
+            MiseAJour.source = vraie;
+            s.close();
+        }
+    }
+
     @Test
     public void volume() {
         android.media.AudioManager a = c.getSystemService(android.media.AudioManager.class);

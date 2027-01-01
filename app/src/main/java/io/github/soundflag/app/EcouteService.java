@@ -43,7 +43,7 @@ public class EcouteService extends Service {
     static final String BIEN = "Synchronisé", SEUL = "Sans serveur";
     /** Micro de ce téléphone : DEBUT, ENTEND, ou le problème. */
     static final String DEBUT = "démarrage", ENTEND = "entend";
-    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5, N_ARRET = 6, N_DEMANDE = 7, N_ECRAN = 8;
+    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5, N_ARRET = 6, N_DEMANDE = 7, N_ECRAN = 8, N_MAJ = 9;
     private static final long COUPURE_LONGUE = 5 * 60_000, SOURD_LONG = 30_000;
     private static final long VIE = 45_000; // le serveur dit un appareil absent après 150 s de silence
 
@@ -64,6 +64,7 @@ public class EcouteService extends Service {
 
     /** Joint par le relais : on regarde souvent si le boîtier est de nouveau là, et on le cherche plus rarement. */
     private static final long RETOUR = 60_000, RECHERCHE_RARE = 600_000;
+    private static final long HEURE = 3600_000, PREMIERE = 300_000; // mise à jour : regardée une fois par jour, réessayée toutes les heures
     private static EcouteService enCours;
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -115,6 +116,37 @@ public class EcouteService extends Service {
                 .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + c.getPackageName())), PendingIntent.FLAG_IMMUTABLE)).build());
     }
 
+    /** Annonce une nouvelle version une seule fois, sans bruit. L'accueil la rappelle. */
+    static void annoncerMaj(Context c) {
+        NotificationManager n = c.getSystemService(NotificationManager.class);
+        Memoire m = new Memoire(c);
+        String v = MiseAJour.disponible(c, m);
+        if (v == null) n.cancel(N_MAJ);
+        if (v == null || v.equals(m.lireTexte("maj-annonce"))) return;
+        m.texte("maj-annonce", v);
+        canal(n, "maj", "Mises à jour", NotificationManager.IMPORTANCE_LOW);
+        n.notify(N_MAJ, new Notification.Builder(c, "maj").setSmallIcon(R.drawable.oreille).setContentTitle("SoundFlag : mise à jour " + v)
+                .setContentText("Touche pour voir ce qui change.").setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, AccueilActivity.class), PendingIntent.FLAG_IMMUTABLE)).build());
+    }
+
+    private final Runnable chercherMaj = () -> {
+        h.postDelayed(this.chercherMaj, HEURE);
+        if (!MiseAJour.aVerifier(memoire)) return;
+        new Thread(() -> {
+            try {
+                MiseAJour.verifier(memoire);
+            } catch (IOException | RuntimeException e) {
+                return; // pas d'internet : on réessaiera
+            }
+            h.post(() -> {
+                if (enCours != this) return;
+                annoncerMaj(this);
+                for (Runnable r : new ArrayList<>(ecrans)) r.run();
+            });
+        }, "mise-a-jour").start();
+    };
+
     static void signalerEtat(Context c) {
         NotificationManager n = c.getSystemService(NotificationManager.class);
         if (enCours != null) n.notify(N_ECOUTE, enCours.notifEcoute());
@@ -143,6 +175,8 @@ public class EcouteService extends Service {
         sirene.rendreVolume(); // appli coupée en pleine alerte
         notifs = getSystemService(NotificationManager.class);
         notifs.cancel(N_ARRET);
+        annoncerMaj(this);
+        h.postDelayed(chercherMaj, PREMIERE);
         canal(notifs, "ecoute", "État de la connexion", NotificationManager.IMPORTANCE_LOW);
         canal(notifs, "alerte", "Alertes", NotificationManager.IMPORTANCE_HIGH);
         canal(notifs, "rappel", "Rappels", NotificationManager.IMPORTANCE_DEFAULT);

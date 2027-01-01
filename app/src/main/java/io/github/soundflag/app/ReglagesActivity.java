@@ -79,9 +79,22 @@ public class ReglagesActivity extends Ecran {
                 .setPositiveButton("Déconnecter", (d, i) -> deconnecter()).setNegativeButton("Annuler", null).show()), large(12));
         }
 
+        section("Mises à jour");
+        c = carte();
+        LinearLayout nouvelle = colonne();
+        nouvelle.addView(note("Une fois par jour, l'appli demande à GitHub le numéro de la dernière version. GitHub voit l'adresse internet du téléphone, rien d'autre sur toi. Rien ne s'installe tout seul."));
+        Button[] chercher = new Button[1];
+        chercher[0] = pilule("Chercher maintenant", R.color.creux, R.color.encre, 17, () -> chercherMaj(chercher[0]));
+        nouvelle.addView(chercher[0], large(8));
+        option(c, "Prévenir d'une mise à jour", "maj", true, () -> {
+            montrer(nouvelle, memoire.lireOption("maj", true));
+            EcouteService.annoncerMaj(this);
+        });
+        c.addView(nouvelle);
+
         section("À propos");
         c = carte();
-        c.addView(note("SoundFlag " + version() + "\nCode ouvert, usage non commercial (licence PolyForm Noncommercial 1.0.0)."
+        c.addView(note("SoundFlag " + MiseAJour.installee(this) + "\nCode ouvert, usage non commercial (licence PolyForm Noncommercial 1.0.0)."
                 + "\nCopyright 2026 SoundFlag, https://github.com/soundflag"
                 + "\n\nReconnaissance des sons : YAMNet et LiteRT, de Google (licence Apache 2.0). SoundFlag n'est pas un produit Google."
                 + "\n\nSoundFlag n'est pas un dispositif médical et ne remplace pas un détecteur de fumée."));
@@ -89,12 +102,26 @@ public class ReglagesActivity extends Ecran {
         c.addView(pilule("Licences", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, LicencesActivity.class))), large(8));
     }
 
-    private String version() {
-        try {
-            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
-            return "";
-        }
+    /** Tout de suite, à la demande. */
+    private void chercherMaj(Button b) {
+        b.setEnabled(false);
+        b.setText("Un instant…");
+        new Thread(() -> {
+            boolean vu;
+            try {
+                MiseAJour.verifier(memoire);
+                vu = true;
+            } catch (IOException | RuntimeException e) {
+                vu = false;
+            }
+            boolean bien = vu;
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                b.setEnabled(true);
+                b.setText(!bien ? "GitHub ne répond pas. Réessayer" : MiseAJour.disponible(this, memoire) == null ? "Tu as la dernière version" : "Voir la mise à jour");
+                if (bien) MiseAJour.montrer(this, memoire);
+            });
+        }).start();
     }
 
     private void son(Son s) {
