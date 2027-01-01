@@ -56,6 +56,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".AvantActivity" android:exported="false" android:label="Avertissement" />
+        <activity android:name=".PrevenirActivity" android:exported="false" android:label="Comment être prévenu" />
         <activity android:name=".BienvenueActivity" android:exported="false" />
         <activity android:name=".OreillesActivity" android:exported="false" android:label="Qui écoute ?" android:parentActivityName=".AccueilActivity" />
         <activity android:name=".HistoriqueActivity" android:exported="false" android:label="Derniers sons" android:parentActivityName=".AccueilActivity" />

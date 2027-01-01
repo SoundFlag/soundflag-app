@@ -64,6 +64,20 @@ public class EcransTest {
         return textes(a.findViewById(android.R.id.content));
     }
 
+    private Activity reglages(ReglagesActivity.Partie p) {
+        return Robolectric.buildActivity(ReglagesActivity.class, ReglagesActivity.page(c, p)).setup().get();
+    }
+
+    /** Un bouton rond, retrouvé par ce que dit le lecteur d'écran. */
+    private static android.widget.CheckBox rond(View v, String nom) {
+        if (v instanceof android.widget.CheckBox && nom.contentEquals(String.valueOf(v.getContentDescription()))) return (android.widget.CheckBox) v;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+            android.widget.CheckBox b = rond(((ViewGroup) v).getChildAt(i), nom);
+            if (b != null) return b;
+        }
+        return null;
+    }
+
     private static java.util.List<android.widget.Switch> interrupteurs(View v) {
         java.util.List<android.widget.Switch> l = new java.util.ArrayList<>();
         if (v instanceof android.widget.Switch) l.add((android.widget.Switch) v);
@@ -345,6 +359,33 @@ public class EcransTest {
         assertTrue("relecture", textes(a).contains("Avertissement") && bouton(a.findViewById(android.R.id.content), "Continuer") == null);
     }
 
+    /** La question ne vient qu'avec une appli neuve, et le QR code n'est pas perdu en route. */
+    @Test
+    public void sonOuPas() {
+        Memoire m = new Memoire(c);
+        assertFalse("déjà installée : aucune question", PrevenirActivity.aDemander(m));
+        m.option("accord-1", false);
+        android.net.Uri lien = android.net.Uri.parse("soundflag://rejoindre?serveur=https%3A%2F%2Fa.test&invitation=" + "a".repeat(32));
+        Activity a = Robolectric.buildActivity(AvantActivity.class, new Intent().setData(lien)).setup().get();
+        bouton(a.findViewById(android.R.id.content), "J'ai lu et compris").performClick();
+        bouton(a.findViewById(android.R.id.content), "Continuer").performClick();
+        a = Robolectric.buildActivity(AccueilActivity.class).setup().get();
+        assertEquals(PrevenirActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        a = Robolectric.buildActivity(RejoindreActivity.class, new Intent(Intent.ACTION_VIEW, lien)).setup().get();
+        Intent suite = shadowOf(a).getNextStartedActivity();
+        assertEquals(PrevenirActivity.class.getName() + lien, suite.getComponent().getClassName() + suite.getData());
+        a = Robolectric.buildActivity(PrevenirActivity.class, suite).setup().get();
+        assertTrue(textes(a).contains("Comment veux-tu être prévenu ?"));
+        bouton(a.findViewById(android.R.id.content), "Choisir").performClick(); // le premier : sans son
+        assertTrue(!m.sonne(Son.ALARME) && m.flashe(Son.ALARME) && !PrevenirActivity.aDemander(m));
+        suite = shadowOf(a).getNextStartedActivity();
+        assertEquals(RejoindreActivity.class.getName() + lien, suite.getComponent().getClassName() + suite.getData());
+        m.option("accord-1", false);
+        m.option("ecoute-ici", true);
+        PrevenirActivity.prevoir(m);
+        assertFalse("déjà réglée", PrevenirActivity.aDemander(m));
+    }
+
     @Test
     public void qrCode() throws Exception {
         String lien = "https://exemple.test/rejoindre#abcdefghijklmnopqrstuvwxyz012345";
@@ -472,10 +513,25 @@ public class EcransTest {
     @Test
     public void reglages() {
         new Memoire(c).relier("http://127.0.0.1:9", "j");
-        Activity a = Robolectric.buildActivity(ReglagesActivity.class).setup().get();
-        shadowOf(Looper.getMainLooper()).idle();
-        assertTrue(textes(a).contains("Verre cassé") && textes(a).contains("Début : 22 h 00") && textes(a).contains("http://127.0.0.1:9"));
+        org.robolectric.android.controller.ActivityController<ReglagesActivity> menu = Robolectric.buildActivity(ReglagesActivity.class).setup();
+        String t = textes(menu.get());
+        for (ReglagesActivity.Partie p : ReglagesActivity.Partie.values()) assertTrue(p.nom, t.contains(p.nom));
+        assertTrue(t, t.contains("Flash et sonnerie forte") && t.contains("Tous les sons préviennent") && t.contains("Désactivé") && t.contains("Relié à un serveur") && !t.contains("Verre cassé"));
         Memoire m = new Memoire(c);
+        m.option("sonnerie", false);
+        m.option("nuit", true);
+        m.mode(Son.CHIEN, Son.Mode.RIEN);
+        menu.pause().resume();
+        t = textes(menu.get());
+        assertTrue("le résumé suit", t.contains("Flash, sonnerie coupée") && t.contains("De 22 h à 7 h") && t.contains("1 son ne prévient pas"));
+        m.option("sonnerie", true);
+        m.option("nuit", false);
+        m.mode(Son.CHIEN, Son.CHIEN.defaut);
+        assertTrue(textes(reglages(ReglagesActivity.Partie.APPAREILS)).contains("http://127.0.0.1:9"));
+        assertTrue(textes(reglages(ReglagesActivity.Partie.PROPOS)).contains("PolyForm"));
+        Activity a = reglages(ReglagesActivity.Partie.NUIT), sons = reglages(ReglagesActivity.Partie.SONS);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(textes(a).contains("Début : 22 h 00") && textes(sons).contains("Verre cassé"));
         for (Son s : Son.values()) assertEquals(s.defaut, m.mode(s));
         assertTrue(m.laNuit(Son.BEBE) && !m.laNuit(Son.SONNETTE));
         android.widget.Switch nuit = null;
@@ -485,7 +541,7 @@ public class EcransTest {
         java.util.List<android.media.MediaPlayer> airs = new java.util.ArrayList<>();
         ShadowMediaPlayer.setMediaInfoProvider(s -> new ShadowMediaPlayer.MediaInfo(3600, 0));
         ShadowMediaPlayer.setCreateListener((lecteur, ombre) -> airs.add(lecteur));
-        bouton(a.findViewById(android.R.id.content), "Essayer").performClick();
+        bouton(sons.findViewById(android.R.id.content), "Essayer").performClick();
         assertTrue("la sonnerie joue sans rien régler", airs.size() == 1 && airs.get(0).isPlaying() && airs.get(0).isLooping());
         assertTrue(shadowOf(c.getSystemService(Vibrator.class)).isVibrating());
         assertTrue(textes(Robolectric.buildActivity(AccueilActivity.class).setup().get()).contains("Rien pour l'instant"));
@@ -536,7 +592,7 @@ public class EcransTest {
             assertEquals("https://github.com/soundflag/soundflag-app/releases/download/v99.1/soundflag-99.1.apk", shadowOf(a).getNextStartedActivity().getDataString());
 
             reponse[1] = "{\"tag_name\":\"v" + MiseAJour.installee(c) + "\",\"body\":\"\"}";
-            Activity g = Robolectric.buildActivity(ReglagesActivity.class).setup().get();
+            Activity g = reglages(ReglagesActivity.Partie.PROPOS);
             bouton(g.findViewById(android.R.id.content), "Chercher maintenant").performClick();
             for (int i = 0; i < 200 && !textes(g).contains("Tu as la dernière version"); i++) { Thread.sleep(25); shadowOf(Looper.getMainLooper()).idle(); }
             assertTrue(textes(g).contains("Tu as la dernière version"));
@@ -579,12 +635,14 @@ public class EcransTest {
         ShadowMediaPlayer.setMediaInfoProvider(x -> new ShadowMediaPlayer.MediaInfo(3600, 0));
         ShadowMediaPlayer.setCreateListener((lecteur, ombre) -> airs.add(lecteur));
         Memoire m = new Memoire(c);
-        Activity a = Robolectric.buildActivity(ReglagesActivity.class).setup().get();
-        java.util.function.Function<String, android.widget.Switch> inter = nom -> {
-            for (android.widget.Switch s : interrupteurs(a.findViewById(android.R.id.content))) if (nom.contentEquals(s.getContentDescription() != null ? s.getContentDescription() : s.getText())) return s;
-            throw new AssertionError(nom);
+        java.util.function.Function<String, View> inter = nom -> {
+            for (android.widget.Switch s : interrupteurs(reglages(ReglagesActivity.Partie.SON).findViewById(android.R.id.content))) if (nom.contentEquals(s.getText())) return s;
+            View v = rond(reglages(ReglagesActivity.Partie.SONS).findViewById(android.R.id.content), nom);
+            if (v == null) throw new AssertionError(nom);
+            return v;
         };
-        inter.apply("Son : Sonnette").performClick();
+        inter.apply("Sonnerie : Sonnette").performClick();
+        assertEquals("Sonnette : sonnerie désactivée", org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
         assertTrue("coupée pour la sonnette seulement", !m.sonne(Son.SONNETTE) && m.sonne(Son.ALARME));
         Sirene x = new Sirene(c, m, false);
         x.demarrer(Son.SONNETTE);
@@ -594,13 +652,14 @@ public class EcransTest {
         assertEquals(1, airs.size());
         inter.apply("Sonnerie").performClick();
         for (Son s : Son.values()) assertTrue("plus aucun bruit", !m.sonne(s));
-        assertEquals(View.GONE, inter.apply("Son : Alarme").getVisibility());
+        assertEquals(View.GONE, inter.apply("Sonnerie : Alarme").getVisibility());
         x.demarrer(Son.ALARME);
         assertEquals(1, airs.size());
         x.arreter();
 
         // Le flash se règle de la même façon.
         inter.apply("Flash : Sonnette").performClick();
+        assertEquals("Sonnette : flash désactivé", org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
         assertTrue(!m.flashe(Son.SONNETTE) && m.flashe(Son.ALARME));
         assertEquals("pas de flash pour une notification", View.GONE, inter.apply("Flash : Chien").getVisibility());
         assertEquals(View.VISIBLE, inter.apply("Flash : " + Son.PORTE.nom).getVisibility());

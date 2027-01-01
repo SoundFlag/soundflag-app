@@ -29,7 +29,7 @@ public class AjouterActivity extends Ecran {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         entete("Ajouter un téléphone", true);
-        page.addView(texte("1. Sur l'autre téléphone, ouvre SoundFlag et touche « Scanner un QR code ». Le bouton est aussi dans ses Réglages.", 17, R.color.encre, false));
+        page.addView(texte("1. Sur l'autre téléphone, ouvre SoundFlag et touche « Scanner un QR code ». Le bouton est aussi dans ses Réglages, Appareils de la maison.", 17, R.color.encre, false));
         LinearLayout c = carte();
         c.setBackground(forme(this, 0xFFFFFFFF, 22)); // toujours noir sur blanc, même en thème sombre
         c.setGravity(Gravity.CENTER);

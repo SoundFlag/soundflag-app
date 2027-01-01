@@ -15,6 +15,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -116,6 +117,7 @@ abstract class Ecran extends Activity {
             l.addView(new View(this), dp(8), 1);
         }
         TextView v = texte(t, 25, R.color.encre, true);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, Math.min(30, 25 * getResources().getConfiguration().fontScale)); // déjà gros : un long mot doit tenir
         v.setAccessibilityHeading(true);
         l.addView(v, reste());
         page.addView(l);

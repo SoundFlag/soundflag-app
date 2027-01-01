@@ -6,6 +6,8 @@ import android.os.Bundle;
 import android.text.Html;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.view.Gravity;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -29,11 +31,18 @@ public class AvantActivity extends Ecran {
         super.onCreate(b);
         boolean relire = accepte(memoire);
         entete(relire ? "Avertissement" : "Avant de commencer", relire);
+        ImageView panneau = new ImageView(this);
+        panneau.setImageResource(R.drawable.panneau);
+        panneau.setContentDescription("Attention");
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(72), dp(72));
+        p.gravity = Gravity.CENTER_HORIZONTAL;
+        p.topMargin = dp(8);
+        page.addView(panneau, relire ? 1 : 0, p); // sous la flèche de retour quand on relit
         page.addView(texte("SoundFlag peut t'aider à remarquer les sons de la maison. C'est une aide en plus, si tu le souhaites.", 17, R.color.encre, false));
         LinearLayout c = carte();
-        for (String p : POINTS) {
+        for (String point : POINTS) {
             TextView t = texte("", 16, R.color.encre, false);
-            t.setText(Html.fromHtml(p, Html.FROM_HTML_MODE_COMPACT));
+            t.setText(Html.fromHtml(point, Html.FROM_HTML_MODE_COMPACT));
             t.setPadding(0, dp(8), 0, dp(8));
             c.addView(t);
         }
@@ -56,6 +65,7 @@ public class AvantActivity extends Ecran {
 
     private void continuer() {
         memoire.option(ACCORD, true);
+        PrevenirActivity.prevoir(memoire);
         // Arrivé par un QR code : on reprend où on en était.
         if (getIntent().getData() != null) startActivity(new Intent(this, RejoindreActivity.class).setData(getIntent().getData()));
         else startActivity(new Intent(this, AccueilActivity.class));

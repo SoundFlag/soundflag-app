@@ -101,7 +101,7 @@ public class MaisonActivity extends Ecran {
             } catch (Maison.Muet e) {
                 runOnUiThread(() -> {
                     if (annonce != null) montrer(new Maison.Trouve(annonce, x, "pris"));
-                    else if (!occupe && !isDestroyed()) etat.setText("S'il y a un boîtier à cette adresse, il a déjà un téléphone. Sur celui-ci : Réglages, «\u00a0Ajouter un téléphone\u00a0». Puis scanne son QR code.");
+                    else if (!occupe && !isDestroyed()) etat.setText("S'il y a un boîtier à cette adresse, il a déjà un téléphone. Sur celui-ci : Réglages, Appareils de la maison, «\u00a0Ajouter un téléphone\u00a0». Puis scanne son QR code.");
                 });
             } catch (IOException | RuntimeException e) {
                 if (tape) runOnUiThread(() -> etat.setText(e instanceof Serveur.Refus ? e.getMessage() : "Rien ne répond à cette adresse."));
@@ -122,13 +122,14 @@ public class MaisonActivity extends Ecran {
         }
         c.removeAllViews();
         c.addView(texte(Maison.nom(t.adresse), 19, R.color.encre, true));
-        if (t.adresse.equals(memoire.adresse())) c.addView(note("Ce téléphone est déjà relié à ce boîtier."));
-        else if (t.etat.equals("neuf")) {
-            c.addView(note(memoire.jeton() == null ? "Il est neuf : ce téléphone le gérera." : "Il est neuf. Il remplacera le serveur ou le boîtier actuel de ce téléphone. Tes réglages restent."));
+        boolean connu = t.adresse.equals(memoire.adresse());
+        if (t.etat.equals("neuf")) { // même numéro, mais plus aucun téléphone : il a été remis à zéro
+            c.addView(note(connu ? "Il a été remis à zéro. Relie-le à nouveau : ce téléphone le gérera. Tes réglages restent." : memoire.jeton() == null ? "Il est neuf : ce téléphone le gérera." : "Il est neuf. Il remplacera le serveur ou le boîtier actuel de ce téléphone. Tes réglages restent."));
             c.addView(pilule("Relier ce boîtier", R.color.marque, R.color.surMarque, 17, () -> relier(t)), large(10));
-        } else if (t.etat.equals("attente")) c.addView(note("Débranche-le, rebranche-le, puis touche «\u00a0Chercher encore\u00a0»."));
+        } else if (connu) c.addView(note("Ce téléphone est déjà relié à ce boîtier."));
+        else if (t.etat.equals("attente")) c.addView(note("Débranche-le, rebranche-le, puis touche «\u00a0Chercher encore\u00a0»."));
         else {
-            c.addView(note("Il a déjà un téléphone. Sur celui-ci : Réglages, «\u00a0Ajouter un téléphone\u00a0». Puis scanne son QR code."));
+            c.addView(note("Il a déjà un téléphone. Sur celui-ci : Réglages, Appareils de la maison, «\u00a0Ajouter un téléphone\u00a0». Puis scanne son QR code."));
             c.addView(pilule("Scanner un QR code", R.color.marque, R.color.surMarque, 17, () -> startActivity(new Intent(this, ScannerActivity.class))), large(10));
         }
     }

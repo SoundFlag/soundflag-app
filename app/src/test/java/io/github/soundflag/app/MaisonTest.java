@@ -126,6 +126,22 @@ public class MaisonTest {
         assertTrue(m.maison() && m.jeton() != null && m.adresse().startsWith("maison://"));
     }
 
+    /** Remis à zéro, un boîtier garde son numéro : le téléphone qui le connaissait doit pouvoir le relier à nouveau. */
+    @Test(timeout = 60000)
+    public void remisAZero() throws Exception {
+        m.relier(Maison.saluer(hote()).adresse, "ancien");
+        Activity r = Robolectric.buildActivity(ReglagesActivity.class, ReglagesActivity.page(c, ReglagesActivity.Partie.APPAREILS)).setup().get();
+        toucher(r, "Relier à nouveau");
+        Activity a = Robolectric.buildActivity(MaisonActivity.class).setup().get();
+        trouver(a.getWindow().getDecorView(), EditText.class, "192.168.1.20:8080").setText("127.0.0.1:" + port);
+        toucher(a, "Essayer cette adresse");
+        attendre(() -> textes(a).contains("Il a été remis à zéro"));
+        toucher(a, "Relier ce boîtier");
+        attendre(a::isFinishing);
+        assertNotEquals("ancien", m.jeton());
+        Serveur.demander(m.adresse(), m.jeton(), "GET", "/api/maison", null);
+    }
+
     @Test(timeout = 90000)
     public void toutLeParcours() throws Exception {
         relier();
@@ -177,7 +193,7 @@ public class MaisonTest {
         Serveur.demander(moi, jeton, "POST", "/api/maison/gerant", new JSONObject().put("id", maison.getLong("moi")).put("oui", false));
         attendre(() -> EcouteService.BIEN.equals(EcouteService.etat) && !m.gerant());
         assertTrue(textes(Robolectric.buildActivity(AjouterActivity.class).setup().get()).contains("Un téléphone qui gère la maison doit l'accepter"));
-        assertFalse(textes(Robolectric.buildActivity(ReglagesActivity.class).setup().get()).contains("Gérer la maison"));
+        assertFalse(textes(Robolectric.buildActivity(ReglagesActivity.class, ReglagesActivity.page(RuntimeEnvironment.getApplication(), ReglagesActivity.Partie.APPAREILS)).setup().get()).contains("Gérer la maison"));
 
         // Boîtier débranché : on le dit. Rebranché ailleurs sur le réseau : il est reconnu.
         boitier.destroy();

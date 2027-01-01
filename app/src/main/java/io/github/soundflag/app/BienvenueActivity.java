@@ -21,7 +21,7 @@ public class BienvenueActivity extends Ecran {
                 "Ajouter un boîtier", () -> startActivity(new Intent(this, MaisonActivity.class)));
         choix("Avec un serveur", "Pour être prévenu aussi hors de la maison. Il faut un serveur déjà installé.",
                 "Relier à un serveur", () -> startActivity(new Intent(this, RelierActivity.class)));
-        choix("Un téléphone est déjà relié ?", "Il affiche un QR code : Réglages, «\u00a0Ajouter un téléphone\u00a0».",
+        choix("Un téléphone est déjà relié ?", "Il affiche un QR code : Réglages, Appareils de la maison, «\u00a0Ajouter un téléphone\u00a0».",
                 "Scanner un QR code", () -> startActivity(new Intent(this, ScannerActivity.class)));
         page.addView(note("Tu pourras tout changer dans « Qui écoute ? »."), large(4));
     }

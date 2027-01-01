@@ -198,7 +198,7 @@ public class AccueilActivity extends Ecran {
         }
         if (!memoire.utile()) {
             EcouteService.signalerEtat(this);
-            startActivity(new Intent(this, BienvenueActivity.class));
+            startActivity(new Intent(this, PrevenirActivity.aDemander(memoire) ? PrevenirActivity.class : BienvenueActivity.class));
             finish();
             return;
         }

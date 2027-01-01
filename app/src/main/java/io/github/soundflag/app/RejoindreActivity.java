@@ -33,6 +33,11 @@ public class RejoindreActivity extends Ecran {
             finish();
             return;
         }
+        if (PrevenirActivity.aDemander(memoire)) {
+            startActivity(new Intent(this, PrevenirActivity.class).setData(getIntent().getData()));
+            finish();
+            return;
+        }
         entete("Rejoindre un foyer", true);
         // Ce lien peut venir de n'importe où : on montre l'adresse, et rien ne part sans un appui.
         Uri u = getIntent().getData();
