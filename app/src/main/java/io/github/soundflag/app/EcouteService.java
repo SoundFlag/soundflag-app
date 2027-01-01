@@ -43,7 +43,7 @@ public class EcouteService extends Service {
     static final String BIEN = "Synchronisé", SEUL = "Sans serveur";
     /** Micro de ce téléphone : DEBUT, ENTEND, ou le problème. */
     static final String DEBUT = "démarrage", ENTEND = "entend";
-    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5, N_ARRET = 6, N_DEMANDE = 7;
+    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5, N_ARRET = 6, N_DEMANDE = 7, N_ECRAN = 8;
     private static final long COUPURE_LONGUE = 5 * 60_000, SOURD_LONG = 30_000;
     private static final long VIE = 45_000; // le serveur dit un appareil absent après 150 s de silence
 
@@ -96,6 +96,25 @@ public class EcouteService extends Service {
     }
 
     /** Une notification dit toujours l'état, même quand plus rien ne tourne. */
+    /** Depuis Android 14, installer un fichier à la main coupe le plein écran, à chaque mise à jour. */
+    static boolean sansPleinEcran(Context c) {
+        return Build.VERSION.SDK_INT >= 34 && !c.getSystemService(NotificationManager.class).canUseFullScreenIntent();
+    }
+
+    /** Après une mise à jour. Disparaît quand l'autorisation est revenue. */
+    static void rappelerPleinEcran(Context c, boolean manque) {
+        NotificationManager n = c.getSystemService(NotificationManager.class);
+        if (!manque || Build.VERSION.SDK_INT < 34) {
+            n.cancel(N_ECRAN);
+            return;
+        }
+        canal(n, "rappel", "Rappels", NotificationManager.IMPORTANCE_DEFAULT);
+        String t = "Android l'a coupé pendant la mise à jour. Sans lui, l'alerte peut rester cachée quand le téléphone est verrouillé.";
+        n.notify(N_ECRAN, new Notification.Builder(c, "rappel").setSmallIcon(R.drawable.oreille).setContentTitle("SoundFlag : remets le plein écran").setContentText(t)
+                .setStyle(new Notification.BigTextStyle().bigText(t)).setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + c.getPackageName())), PendingIntent.FLAG_IMMUTABLE)).build());
+    }
+
     static void signalerEtat(Context c) {
         NotificationManager n = c.getSystemService(NotificationManager.class);
         if (enCours != null) n.notify(N_ECOUTE, enCours.notifEcoute());
@@ -125,7 +144,7 @@ public class EcouteService extends Service {
         notifs.cancel(N_ARRET);
         canal(notifs, "ecoute", "État de la connexion", NotificationManager.IMPORTANCE_LOW);
         canal(notifs, "alerte", "Alertes", NotificationManager.IMPORTANCE_HIGH);
-        canal(notifs, "rappel", "Rappel : écoute en cours", NotificationManager.IMPORTANCE_DEFAULT);
+        canal(notifs, "rappel", "Rappels", NotificationManager.IMPORTANCE_DEFAULT);
         canal(notifs, "info", "Sons moins importants", NotificationManager.IMPORTANCE_DEFAULT);
         // Sans cela, le téléphone en veille ne verrait plus qu'une connexion est morte.
         eveil = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "soundflag:ecoute");

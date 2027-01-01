@@ -21,8 +21,8 @@ final class Fil implements Runnable {
 
     static final String RETIRE = "Ce téléphone a été retiré";
     static final String HORS = "Pas relié à la maison";
-    /** Le serveur donne un signe de vie toutes les 30 s. */
-    static final int SILENCE_MAX = 75_000;
+    /** Le serveur donne un signe de vie toutes les 30 s, sauf s'il annonce plus court (« vie », en secondes). */
+    private static final int SILENCE_MAX = 75_000;
     private static final long[] ATTENTES = {1000, 3000, 10_000, 30_000};
 
     private final String adresse, jeton;
@@ -31,6 +31,7 @@ final class Fil implements Runnable {
     private volatile Serveur.Flux connexion;
     private final Object reveil = new Object();
     private boolean secoue;
+    private int silence = SILENCE_MAX;
 
     Fil(String adresse, String jeton, Suivi suivi) {
         this.adresse = adresse;
@@ -43,8 +44,9 @@ final class Fil implements Runnable {
         int echecs = 0;
         while (!arrete) {
             String probleme = "Connexion coupée";
+            boolean regle = false;
             try {
-                Serveur.Flux c = Serveur.fil(adresse, jeton, suivi.depuis(), SILENCE_MAX);
+                Serveur.Flux c = Serveur.fil(adresse, jeton, suivi.depuis(), silence);
                 connexion = c;
                 int code = c.code();
                 if (code == 200) {
@@ -54,6 +56,12 @@ final class Fil implements Runnable {
                         echecs = 0;
                         suivi.etat(null);
                         suivi.ligne(o);
+                        int s = "debut".equals(o.optString("type")) ? silence(o.optInt("vie")) : silence;
+                        if (s != silence) { // le délai ne change qu'à l'ouverture : on se rebranche, sans rien signaler
+                            silence = s;
+                            regle = true;
+                            break;
+                        }
                     }
                 } else if (code == 401) {
                     probleme = RETIRE;
@@ -69,9 +77,15 @@ final class Fil implements Runnable {
                 if (c != null) c.fermer();
             }
             if (arrete) return;
+            if (regle) continue;
             suivi.etat(!Maison.est(adresse) || probleme.equals(RETIRE) ? probleme : HORS);
             attendre(ATTENTES[Math.min(echecs++, ATTENTES.length - 1)]);
         }
+    }
+
+    /** Deux signes de vie manqués, et un peu de marge. */
+    static int silence(int vie) {
+        return vie > 0 && vie < 30 ? vie * 2000 + 5000 : SILENCE_MAX;
     }
 
     private static JSONObject lire(String ligne) {

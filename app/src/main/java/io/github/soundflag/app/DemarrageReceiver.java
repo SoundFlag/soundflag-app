@@ -10,6 +10,7 @@ public class DemarrageReceiver extends BroadcastReceiver {
     public void onReceive(Context c, Intent i) {
         String a = i.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) EcouteService.lancer(c, null);
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) EcouteService.rappelerPleinEcran(c, EcouteService.sansPleinEcran(c));
         EcouteService.signalerEtat(c); // aussi quand la notification d'état a été balayée
     }
 }

@@ -251,7 +251,9 @@ public class AccueilActivity extends Ecran {
         montrer(micro, memoire.ecouteIci() && !EcouteService.micPermis(this));
         montrer(notifications, !notificationsPermises());
         montrer(batterie, !sansLimite());
-        montrer(pleinEcran, Build.VERSION.SDK_INT >= 34 && !getSystemService(NotificationManager.class).canUseFullScreenIntent());
+        boolean cache = EcouteService.sansPleinEcran(this);
+        montrer(pleinEcran, cache);
+        if (!cache) EcouteService.rappelerPleinEcran(this, false);
 
         historique.removeAllViews();
         for (Message m : memoire.historique()) {

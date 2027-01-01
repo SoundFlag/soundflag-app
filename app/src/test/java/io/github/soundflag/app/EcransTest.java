@@ -295,6 +295,58 @@ public class EcransTest {
         assertEquals(lien, new com.google.zxing.qrcode.QRCodeReader().decode(new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(new com.google.zxing.RGBLuminanceSource(264, 264, p)))).getText());
     }
 
+    @Test
+    public void rappelPleinEcran() {
+        NotificationManager n = c.getSystemService(NotificationManager.class);
+        EcouteService.rappelerPleinEcran(c, true);
+        android.app.Notification r = shadowOf(n).getNotification(8);
+        if (android.os.Build.VERSION.SDK_INT < 34) {
+            assertNull(r);
+            return;
+        }
+        assertEquals("SoundFlag : remets le plein écran", r.extras.getCharSequence("android.title").toString());
+        Intent i = shadowOf(r.contentIntent).getSavedIntent();
+        assertEquals("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT package:" + c.getPackageName(), i.getAction() + " " + i.getData());
+        EcouteService.rappelerPleinEcran(c, false);
+        assertNull(shadowOf(n).getNotification(8));
+    }
+
+    /** Un boîtier qui annonce un signe de vie plus fréquent : sa panne se voit plus tôt, et changer de délai ne signale rien. */
+    @Test(timeout = 20000)
+    public void panneVite() throws Exception {
+        assertEquals("35000 75000 75000", Fil.silence(15) + " " + Fil.silence(0) + " " + Fil.silence(30));
+        java.util.concurrent.BlockingQueue<String> etats = new java.util.concurrent.LinkedBlockingQueue<>();
+        java.util.concurrent.atomic.AtomicInteger fois = new java.util.concurrent.atomic.AtomicInteger();
+        try (java.net.ServerSocket s = new java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))) {
+            new Thread(() -> {
+                try {
+                    while (true) {
+                        java.net.Socket x = s.accept();
+                        fois.incrementAndGet();
+                        x.getInputStream().read(new byte[4096]);
+                        x.getOutputStream().write("HTTP/1.1 200 OK\r\n\r\n{\"type\":\"debut\",\"dernier\":0,\"vie\":1}\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        x.getOutputStream().flush(); // puis plus rien, comme un boîtier débranché
+                    }
+                } catch (java.io.IOException e) {
+                    // fin de l'essai
+                }
+            }).start();
+            Fil f = new Fil("http://127.0.0.1:" + s.getLocalPort(), "j", new Fil.Suivi() {
+                @Override public long depuis() { return 0; }
+                @Override public void ligne(org.json.JSONObject o) {}
+                @Override public void etat(String p) { etats.add(String.valueOf(p)); }
+            });
+            new Thread(f).start();
+            assertEquals("null null", etats.take() + " " + etats.take());
+            assertEquals("une seule fois rebranché", 2, fois.get());
+            long t = System.nanoTime();
+            assertEquals("Serveur injoignable", etats.take());
+            long ms = (System.nanoTime() - t) / 1_000_000;
+            assertTrue(ms + " ms", ms > 5000 && ms < 11000);
+            f.arreter();
+        }
+    }
+
     /** Le QR affiché par un téléphone, lu comme le ferait l'appareil photo de l'autre : image couchée, lignes plus longues que l'image. */
     @Test
     public void scanner() {
