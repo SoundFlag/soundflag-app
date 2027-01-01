@@ -263,8 +263,12 @@ public class MaisonTest {
     private static final String CODE = "code-du-relais-pour-essais";
 
     private void lancerRelais(int p) throws Exception {
-        ProcessBuilder b = new ProcessBuilder("node", "--no-warnings", "relais.mjs").directory(new File(System.getenv("SOUNDFLAG_BOITIER"), "relais")).redirectErrorStream(true).redirectOutput(new File(base.getPath() + ".relais"));
-        b.environment().putAll(java.util.Map.of("PORT", "" + p, "ACCES", CODE));
+        File programme = new File(base.getPath() + ".relais.exe"); // le relais est en Go : GO, ou « go »
+        programme.deleteOnExit();
+        String go = System.getenv("GO");
+        assertEquals(0, new ProcessBuilder(go == null ? "go" : go, "build", "-o", programme.getPath(), ".").directory(new File(System.getenv("SOUNDFLAG_BOITIER"), "relais")).inheritIO().start().waitFor());
+        ProcessBuilder b = new ProcessBuilder(programme.getPath()).redirectErrorStream(true).redirectOutput(new File(base.getPath() + ".relais"));
+        b.environment().putAll(java.util.Map.of("HOTE", "127.0.0.1", "PORT", "" + p, "ACCES", CODE));
         relais = b.start();
         attendre(() -> { try (java.net.Socket s = new java.net.Socket("127.0.0.1", p)) { return true; } catch (java.io.IOException e) { return false; } });
     }
