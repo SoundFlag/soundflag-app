@@ -1,12 +1,13 @@
 package io.github.soundflag.app;
 
-import android.content.Context;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.zip.GZIPInputStream;
@@ -14,50 +15,64 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Mise à jour du boîtier, livrée avec l'appli et envoyée par le téléphone qui gère la maison : le boîtier n'a pas besoin d'internet.
+ * Mise à jour du boîtier. Il la cherche tout seul la nuit ; on peut aussi la demander, ou la télécharger pour lui s'il n'a pas internet.
  * C'est lui qui vérifie la signature, garde l'ancienne version et la remet si la nouvelle ne marche pas.
  */
 final class MajBoitier {
+    static String source = "https://github.com/SoundFlag/soundflag-maj/releases/latest/download/boitier.maj";
     /** Le boîtier refuse les demandes de plus de 128 Ko, une fois chiffrées. */
-    private static final int MORCEAU = 60_000;
-    /** Fichier donné par les essais. */
-    static byte[] essai;
+    private static final int MORCEAU = 60_000, MAX = 12 << 20, TETE = 64 << 10;
 
-    final byte[] paquet;
     final String version;
+    /** La plus ancienne appli qui marche avec cette version du boîtier. */
+    final int appli;
 
-    private MajBoitier(byte[] paquet, String version) {
-        this.paquet = paquet;
+    private MajBoitier(String version, int appli) {
         this.version = version;
+        this.appli = appli;
     }
 
-    /** null si cette version de l'appli n'en contient pas. */
-    static MajBoitier livree(Context c) {
-        try {
-            byte[] b = essai;
-            if (b == null) try (InputStream i = c.getAssets().open("boitier.maj")) {
-                b = lire(i);
-            }
-            // 64 octets de signature, puis, compressés, une ligne de description et les fichiers.
-            String v;
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(new GZIPInputStream(new ByteArrayInputStream(b, 64, b.length - 64)), "UTF-8"))) {
-                v = new JSONObject(r.readLine()).getString("version");
-            }
-            return new MajBoitier(b, v);
-        } catch (IOException | JSONException | RuntimeException e) {
-            return null;
+    /** Ce qui est publié. À appeler hors du fil principal. */
+    static MajBoitier publiee() throws IOException {
+        byte[] b = telecharger(TETE);
+        // 64 octets de signature, puis, compressés, une ligne de description et les fichiers.
+        if (b.length < 100) throw new IOException("Mise à jour illisible");
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new GZIPInputStream(new ByteArrayInputStream(b, 64, b.length - 64)), "UTF-8"))) {
+            JSONObject o = new JSONObject(String.valueOf(r.readLine()));
+            String v = o.getString("version");
+            if (!v.matches("\\d{1,4}(\\.\\d{1,4}){1,2}")) throw new IOException("Version illisible");
+            return new MajBoitier(v, o.optInt("appli"));
+        } catch (JSONException e) {
+            throw new IOException("Mise à jour illisible", e);
         }
     }
 
-    private static byte[] lire(InputStream i) throws IOException {
-        ByteArrayOutputStream o = new ByteArrayOutputStream();
-        byte[] b = new byte[8192];
-        for (int n; (n = i.read(b)) > 0; ) o.write(b, 0, n);
-        return o.toByteArray();
+    private static byte[] telecharger(int max) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(source).openConnection();
+        try {
+            c.setConnectTimeout(15_000);
+            c.setReadTimeout(20_000);
+            c.setRequestProperty("User-Agent", "soundflag-app");
+            if (max < MAX) c.setRequestProperty("Range", "bytes=0-" + (max - 1));
+            int code = c.getResponseCode();
+            if (code != 200 && code != 206) throw new IOException("GitHub : " + code);
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            InputStream i = c.getInputStream();
+            byte[] b = new byte[8192];
+            for (int n; o.size() < max && (n = i.read(b, 0, Math.min(b.length, max - o.size()))) > 0; ) o.write(b, 0, n);
+            return o.toByteArray();
+        } finally {
+            c.disconnect();
+        }
     }
 
-    /** À appeler hors du fil principal. Le boîtier commence dès qu'il a tout reçu. */
-    void envoyer(String adresse, String jeton) throws IOException {
+    /** seul : le boîtier télécharge lui-même. Sinon, ce téléphone le fait pour lui. À appeler hors du fil principal. */
+    static void lancer(String adresse, String jeton, boolean seul) throws IOException {
+        if (seul) {
+            Serveur.demander(adresse, jeton, "POST", "/api/maison/telecharger", new JSONObject());
+            return;
+        }
+        byte[] paquet = telecharger(MAX);
         for (int a = 0; a < paquet.length; a += MORCEAU) {
             byte[] m = Arrays.copyOfRange(paquet, a, Math.min(paquet.length, a + MORCEAU));
             try {

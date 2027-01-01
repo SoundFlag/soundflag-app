@@ -322,7 +322,8 @@ final class Maison {
             k.init(new SecretKeySpec(h.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
             cle = k.doFinal("soundflag coffre 1".getBytes(StandardCharsets.UTF_8));
             String s = SESSIONS.get(adresse);
-            String m = sceller(cle, "demande:" + n, new JSONObject().put("s", s == null ? "" : s).put("q", quoi).put("c", c).put("r", Serveur.reseau()).toString());
+            String m = sceller(cle, "demande:" + n, new JSONObject().put("s", s == null ? "" : s).put("q", quoi).put("c", c).put("r", Serveur.reseau())
+                    .put("v", BuildConfig.VERSION_CODE).put("h", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000).toString());
             iv = m.substring(0, 16);
             corps = new JSONObject().put("a", n).put("m", m).toString();
         }

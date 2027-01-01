@@ -40,7 +40,7 @@ public class AccueilActivity extends Ecran {
     private ImageView scene;
     private TextView ou, effet;
     private Button lieu;
-    private View vu, micro, notifications, batterie, pleinEcran, silence, nouvelle;
+    private View vu, micro, notifications, batterie, pleinEcran, silence, nouvelle, vieille;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -93,6 +93,7 @@ public class AccueilActivity extends Ecran {
             if (Build.VERSION.SDK_INT >= 34) startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, moi()));
         });
         silence = manque("« Ne pas déranger » peut couper l'alerte", () -> startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS)));
+        vieille = manque("⚠️ Appli trop ancienne pour le boîtier : mets-la à jour", () -> MiseAJour.page(this));
         nouvelle = manque("Mise à jour disponible", () -> MiseAJour.montrer(this, memoire));
         pauses = colonne();
         page.addView(pauses);
@@ -272,7 +273,9 @@ public class AccueilActivity extends Ecran {
         montrer(micro, memoire.ecouteIci() && !EcouteService.micPermis(this));
         montrer(notifications, !notificationsPermises());
         montrer(batterie, !sansLimite());
-        montrer(nouvelle, MiseAJour.disponible(this, memoire) != null);
+        boolean ancienne = MiseAJour.tropAncienne(memoire);
+        montrer(vieille, ancienne);
+        montrer(nouvelle, !ancienne && MiseAJour.disponible(this, memoire) != null);
         montrer(silence, getSystemService(android.app.NotificationManager.class).getCurrentInterruptionFilter() == android.app.NotificationManager.INTERRUPTION_FILTER_NONE);
         boolean cache = EcouteService.sansPleinEcran(this);
         montrer(pleinEcran, cache);

@@ -20,13 +20,17 @@ public class GererActivity extends Ecran {
     private static final long RYTHME = 3000;
     private final Handler h = new Handler(Looper.getMainLooper());
     private LinearLayout demandes, appareils, dehors, boitier;
+    /** Version du boîtier publiée. null : pas encore su. */
     private MajBoitier maj;
+    private boolean chercheRatee;
     /** Pendant une mise à jour, le boîtier redémarre : jusqu'à cette heure, son silence est normal. */
     private long patience;
     private String envoi;
     private TextView etat;
     private String affiche = "", lien = "";
     private boolean visible, droits;
+    /** En dessous, l'appli d'un téléphone est trop ancienne pour le boîtier. */
+    private int voulue;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -42,7 +46,6 @@ public class GererActivity extends Ecran {
         page.addView(dehors);
         boitier = colonne();
         page.addView(boitier);
-        maj = MajBoitier.livree(this);
     }
 
     @Override
@@ -50,6 +53,23 @@ public class GererActivity extends Ecran {
         super.onStart();
         visible = true;
         demander("GET", "/api/maison", null);
+        chercherMaj();
+    }
+
+    private void chercherMaj() {
+        new Thread(() -> {
+            MajBoitier v = null;
+            try {
+                v = MajBoitier.publiee();
+            } catch (IOException | RuntimeException e) {
+                // pas d'internet : on le dit, sans gêner le reste
+            }
+            MajBoitier s = v;
+            runOnUiThread(() -> {
+                maj = s;
+                chercheRatee = s == null;
+            });
+        }).start();
     }
 
     @Override
@@ -112,10 +132,11 @@ public class GererActivity extends Ecran {
     private void montrer(JSONObject o) throws JSONException {
         JSONArray l = o.getJSONArray("appareils"), d = o.getJSONArray("demandes");
         long moi = o.getLong("moi");
-        StringBuilder cle = new StringBuilder(d.toString()).append(o.opt("relais")).append(o.opt("boitier")).append(envoi);
+        StringBuilder cle = new StringBuilder(d.toString()).append(o.opt("relais")).append(o.opt("boitier")).append(envoi).append(maj == null ? null : maj.version).append(chercheRatee).append(o.opt("appli"));
         for (int i = 0; i < l.length(); i++) cle.append(l.getJSONObject(i).getString("nom")).append(l.getJSONObject(i).getLong("id")).append(etatDe(l.getJSONObject(i), moi)).append('\n');
         if (cle.toString().equals(affiche)) return; // ne pas bouger sous le doigt
         affiche = cle.toString();
+        voulue = o.optInt("appli");
         demandes.removeAllViews();
         for (int i = 0; i < d.length(); i++) {
             JSONObject x = d.getJSONObject(i);
@@ -157,10 +178,12 @@ public class GererActivity extends Ecran {
     /** b : null pour un boîtier d'avant les mises à jour par l'appli. */
     private void montrerBoitier(JSONObject b) {
         boolean sait = b != null && !b.isNull("maj") && !b.isNull("version");
-        if (b == null && maj == null || b != null && b.isNull("version")) return;
+        if (b == null || b.isNull("version")) return;
         JSONObject e = sait ? b.optJSONObject("maj").optJSONObject("etat") : null;
         String version = sait ? b.optString("version") : "", etape = e == null ? "" : e.optString("etape");
-        boolean neuve = sait && maj != null && MiseAJour.plusRecente(maj.version, version), encours = etape.equals("essai");
+        boolean neuve = sait && maj != null && MiseAJour.plusRecente(maj.version, version), charge = etape.equals("telecharge"), encours = charge || etape.equals("essai");
+        boolean auto = sait && b.optJSONObject("maj").optBoolean("telecharge"), seul = auto && !(e != null && e.optBoolean("reseau"));
+        if (encours) patience = SystemClock.elapsedRealtime() + 5 * 60_000;
         TextView t = texte("Programme du boîtier", 16, R.color.encre, true);
         t.setPadding(dp(4), dp(18), 0, dp(6));
         boitier.addView(t);
@@ -172,36 +195,40 @@ public class GererActivity extends Ecran {
             c.addView(note("Ce boîtier ne sait pas se mettre à jour par l'appli. Il faut lui copier une carte plus récente, une dernière fois."));
             return;
         }
-        c.addView(texte(encours || envoi != null ? "Mise à jour en cours…" : neuve ? "Mise à jour " + maj.version + " prête" : "À jour", 17, R.color.encre, true));
+        c.addView(texte(encours || envoi != null ? "Mise à jour en cours…" : neuve ? "Mise à jour " + maj.version + " prête" : maj != null ? "À jour" : "Version " + version, 17, R.color.encre, true));
         if (encours || envoi != null) {
-            c.addView(note(envoi != null ? envoi : "Le boîtier vérifie que tout marche. Ne le débranche pas."));
+            c.addView(note(envoi != null ? envoi : charge ? "Le boîtier télécharge. Ne le débranche pas." : "Le boîtier vérifie que tout marche. Ne le débranche pas."));
             return;
         }
         if (etape.equals("rate")) c.addView(note("⚠️ La dernière mise à jour n'a pas marché. Le boîtier a remis tout seul la version d'avant."));
-        else if (etape.equals("refus")) c.addView(note("⚠️ " + e.optString("raison")));
-        c.addView(note("Version " + version));
-        if (neuve) c.addView(pilule("Mettre à jour le boîtier", R.color.marque, R.color.surMarque, 17, this::confirmerMaj), large(10));
+        else if (etape.equals("refus")) c.addView(note("⚠️ " + e.optString("raison") + (e.optBoolean("reseau") ? " Ce téléphone peut le faire à sa place : touche le bouton." : "")));
+        if (maj != null) c.addView(note("Version " + version));
+        else if (chercheRatee) c.addView(note("Impossible de chercher une mise à jour : pas d'internet sur ce téléphone."));
+        if (auto) c.addView(note("Il se met à jour tout seul, la nuit."));
+        if (neuve && maj.appli > BuildConfig.VERSION_CODE) c.addView(note("⚠️ Mets d'abord à jour l'appli de ce téléphone."));
+        else if (neuve && voulue > 0) c.addView(note("Le boîtier attend que les téléphones marqués « Appli trop ancienne » soient à jour."));
+        if (neuve && maj.appli <= BuildConfig.VERSION_CODE) c.addView(pilule("Mettre à jour le boîtier", R.color.marque, R.color.surMarque, 17, () -> confirmerMaj(seul)), large(10));
     }
 
-    private void confirmerMaj() {
+    private void confirmerMaj(boolean seul) {
         new AlertDialog.Builder(this).setTitle("Mettre à jour le boîtier ?")
-                .setMessage("Pendant quelques minutes, il ne préviendra plus les téléphones. Ne le débranche pas.\n\nLe Wi-Fi, les téléphones et les réglages restent. Si ça ne marche pas, il remet la version d'avant.")
-                .setNegativeButton("Plus tard", null).setPositiveButton("Mettre à jour", (d, i) -> envoyerMaj()).show();
+                .setMessage("Il ne préviendra plus les téléphones le temps de redémarrer. Ne le débranche pas.\n\nLe Wi-Fi, les téléphones et les réglages restent. Si ça ne marche pas, il remet la version d'avant.")
+                .setNegativeButton("Plus tard", null).setPositiveButton("Mettre à jour", (d, i) -> lancerMaj(seul)).show();
     }
 
-    private void envoyerMaj() {
+    private void lancerMaj(boolean seul) {
         if (envoi != null) return;
         String a = memoire.adresse(), j = memoire.jeton();
-        envoi = "Envoi au boîtier… Reste sur cette page.";
+        envoi = seul ? "Un instant…" : "Téléchargement, puis envoi au boîtier… Reste sur cette page.";
         demander("GET", "/api/maison", null);
         new Thread(() -> {
             String erreur = null;
             try {
-                maj.envoyer(a, j);
+                MajBoitier.lancer(a, j, seul);
             } catch (Serveur.Refus e) {
                 erreur = e.getMessage();
             } catch (IOException | RuntimeException e) {
-                erreur = "L'envoi s'est coupé. Rien n'a changé, recommence.";
+                erreur = "Ça s'est coupé. Rien n'a changé, recommence.";
             }
             String p = erreur;
             runOnUiThread(() -> { // pas « h » : il est vidé à chaque demande
@@ -250,10 +277,10 @@ public class GererActivity extends Ecran {
         agir("relais", new JSONObject(Collections.singletonMap("lien", lien)));
     }
 
-    private static String etatDe(JSONObject x, long moi) {
+    private String etatDe(JSONObject x, long moi) {
         boolean boitier = "boitier".equals(x.optString("genre")), ecoute = boitier || x.optInt("ecoute") == 1;
         String e = x.optInt("passif") == 1 ? "Sans micro, relie les téléphones" : !ecoute ? "Reçoit les alertes" : x.isNull("vu") ? "Pas encore démarré" : x.optInt("absent") == 1 ? "⚠️ Ne répond plus" : x.optInt("micro") == 0 ? "⚠️ Micro en panne" : "Écoute";
-        return (x.optLong("id") == moi ? "Ce téléphone · " : boitier ? "Boîtier · " : "") + (x.optInt("gerant") == 1 ? "Gère la maison · " : "") + e;
+        return (x.optLong("id") == moi ? "Ce téléphone · " : boitier ? "Boîtier · " : "") + (x.optInt("gerant") == 1 ? "Gère la maison · " : "") + (!boitier && x.has("appli") && x.optInt("appli") < voulue ? "⚠️ Appli trop ancienne · " : "") + e;
     }
 
     private void modifier(JSONObject x, boolean moi) {

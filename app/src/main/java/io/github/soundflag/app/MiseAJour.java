@@ -40,6 +40,17 @@ final class MiseAJour {
         return m.lireOption("maj", true) && plusRecente(v, installee(c)) ? v : null;
     }
 
+    /** Le boîtier demande une appli plus récente que celle-ci. */
+    static boolean tropAncienne(Memoire m) {
+        return m.lireMinute("appli-voulue", 0) > BuildConfig.VERSION_CODE;
+    }
+
+    /** La page de SoundFlag : son magasin, ou GitHub. */
+    static void page(Activity a) {
+        Intent i = magasin(a);
+        ouvrir(a, i != null ? i : voir("https://github.com/" + PROJET + "/releases/latest"));
+    }
+
     /** Une fois par jour, sauf si on a coupé. */
     static boolean aVerifier(Memoire m) {
         int ecart = minutes() - m.lireMinute("maj-vue", 0);

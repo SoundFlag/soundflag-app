@@ -61,7 +61,7 @@ final class Memoire {
         garder();
         if (Maison.est(adresse())) Maison.relais(adresse(), null);
         p.edit().putString("adresse", adresse).putString("jeton", jeton)
-                .remove("depuis").remove("actives").remove("boitiers").remove("annonce").remove("lieu").remove("ou").remove("dehors").remove("gerant").remove("hote").remove("relais-hote").commit();
+                .remove("depuis").remove("actives").remove("boitiers").remove("annonce").remove("lieu").remove("ou").remove("dehors").remove("gerant").remove("hote").remove("relais-hote").remove("appli-voulue").commit();
         if (Maison.est(adresse)) retenirHote();
     }
 

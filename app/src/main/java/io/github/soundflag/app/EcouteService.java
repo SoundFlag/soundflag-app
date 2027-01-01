@@ -43,7 +43,7 @@ public class EcouteService extends Service {
     static final String BIEN = "Synchronisé", SEUL = "Sans serveur";
     /** Micro de ce téléphone : DEBUT, ENTEND, ou le problème. */
     static final String DEBUT = "démarrage", ENTEND = "entend";
-    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5, N_ARRET = 6, N_DEMANDE = 7, N_ECRAN = 8, N_MAJ = 9;
+    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5, N_ARRET = 6, N_DEMANDE = 7, N_ECRAN = 8, N_MAJ = 9, N_VIEILLE = 10;
     private static final long COUPURE_LONGUE = 5 * 60_000, SOURD_LONG = 30_000, APRES_ALERTE = 4_000;
     private static final long VIE = 45_000; // le serveur dit un appareil absent après 150 s de silence
 
@@ -505,6 +505,7 @@ public class EcouteService extends Service {
                 memoire.depuis(o.getLong("dernier"));
                 memoire.option("gerant", o.optBoolean("gerant"));
             }
+            else if ("appli".equals(type)) appliVoulue(o.getInt("voulue"));
             else if ("relais".equals(type)) memoire.relais(o.isNull("hote") ? null : Maison.verifierRelais(o.getString("hote")));
             else if ("boitiers".equals(type)) montrerBoitiers(o.getJSONArray("liste"));
             else if ("lieu".equals(type)) {
@@ -533,6 +534,21 @@ public class EcouteService extends Service {
         } catch (JSONException | NumberFormatException e) {
             // message d'une version plus récente du serveur : ignoré
         }
+    }
+
+    /** Le boîtier aura bientôt besoin d'une appli plus récente : sans elle, ce téléphone ne recevrait plus rien. */
+    private void appliVoulue(int voulue) {
+        boolean avant = MiseAJour.tropAncienne(memoire);
+        memoire.minute("appli-voulue", voulue);
+        boolean vieille = MiseAJour.tropAncienne(memoire);
+        if (!vieille) notifs.cancel(N_VIEILLE);
+        else if (!avant) {
+            canal(notifs, "vieille", "Appli trop ancienne", NotificationManager.IMPORTANCE_HIGH);
+            notifs.notify(N_VIEILLE, new Notification.Builder(this, "vieille").setSmallIcon(R.drawable.oreille).setContentTitle("⚠️ Mets SoundFlag à jour")
+                    .setContentText("Bientôt, ce téléphone ne recevra plus les alertes du boîtier.").setAutoCancel(true)
+                    .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, AccueilActivity.class), PendingIntent.FLAG_IMMUTABLE)).build());
+        }
+        rafraichir();
     }
 
     /** Un téléphone veut rejoindre le foyer : on accepte sur la page de gestion, ou dans l'appli si ce téléphone gère la maison. */

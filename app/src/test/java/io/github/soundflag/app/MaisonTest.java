@@ -126,6 +126,29 @@ public class MaisonTest {
         assertTrue(m.maison() && m.jeton() != null && m.adresse().startsWith("maison://"));
     }
 
+    /** Le boîtier demande une appli plus récente : ce téléphone l'apprend, et celui qui gère voit lequel est en retard. */
+    @Test(timeout = 60000)
+    public void appliTropAncienne() throws Exception {
+        relier();
+        ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class).create().startCommand(0, 1);
+        attendre(() -> EcouteService.BIEN.equals(EcouteService.etat));
+        NotificationManager n = c.getSystemService(NotificationManager.class);
+        java.lang.reflect.Method recevoir = EcouteService.class.getDeclaredMethod("recevoir", JSONObject.class);
+        recevoir.setAccessible(true);
+        recevoir.invoke(service.get(), new JSONObject("{\"type\":\"appli\",\"voulue\":" + BuildConfig.VERSION_CODE + "}"));
+        assertFalse(MiseAJour.tropAncienne(m));
+        recevoir.invoke(service.get(), new JSONObject("{\"type\":\"appli\",\"voulue\":9999}"));
+        assertNotNull(shadowOf(n).getNotification(10));
+        Activity a = Robolectric.buildActivity(AccueilActivity.class).setup().get();
+        assertTrue(textes(a).contains("Appli trop ancienne"));
+        recevoir.invoke(service.get(), new JSONObject("{\"type\":\"appli\",\"voulue\":0}"));
+        assertNull(shadowOf(n).getNotification(10));
+        assertFalse(textes(a).contains("Appli trop ancienne"));
+        JSONObject moi = Serveur.demander(m.adresse(), m.jeton(), "GET", "/api/maison", null).getJSONArray("appareils").getJSONObject(0);
+        assertEquals("le boîtier sait quelle appli il a en face", BuildConfig.VERSION_CODE, moi.getInt("appli"));
+        service.destroy();
+    }
+
     /** Remis à zéro, un boîtier garde son numéro : le téléphone qui le connaissait doit pouvoir le relier à nouveau. */
     @Test(timeout = 60000)
     public void remisAZero() throws Exception {
@@ -210,42 +233,98 @@ public class MaisonTest {
         service.destroy();
     }
 
-    /** Le paquet traverse pour de vrai, chiffré, par morceaux. Signé par personne : le boîtier le refuse et l'appli le dit. */
-    @Test(timeout = 90000)
-    public void mettreAJourLeBoitier() throws Exception {
+    /** Le boîtier télécharge lui-même. Sans internet, il le dit, et le téléphone peut le faire à sa place. */
+    @Test(timeout = 120000)
+    public void mettreAJourLeBoitier() throws Exception { mettreAJour(programme); }
+
+    /** La 0.3 ne sait pas télécharger : le téléphone le fait pour elle. SOUNDFLAG_ANCIEN : son programme. */
+    @Test(timeout = 120000)
+    public void mettreAJourUnAncienBoitier() throws Exception {
+        Assume.assumeTrue("programme 0.3 absent", System.getenv("SOUNDFLAG_ANCIEN") != null);
+        mettreAJour(new File(System.getenv("SOUNDFLAG_ANCIEN")));
+    }
+
+    /** Donne le fichier s'il existe, comme le ferait GitHub. */
+    private static java.net.ServerSocket publier(File f) throws Exception {
+        java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress());
+        Thread t = new Thread(() -> {
+            while (!s.isClosed()) try (java.net.Socket k = s.accept()) {
+                java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(k.getInputStream()));
+                for (String l = r.readLine(); l != null && !l.isEmpty(); ) l = r.readLine();
+                byte[] b = f.exists() ? java.nio.file.Files.readAllBytes(f.toPath()) : new byte[0];
+                k.getOutputStream().write(("HTTP/1.1 " + (f.exists() ? "200 OK" : "404 Non") + "\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes());
+                k.getOutputStream().write(b);
+            } catch (java.io.IOException e) { /* il n'a voulu que le début */ }
+        });
+        t.setDaemon(true);
+        t.start();
+        return s;
+    }
+
+    private void mettreAJour(File version03) throws Exception {
         boitier.destroy();
         boitier.waitFor();
-        File d = java.nio.file.Files.createTempDirectory("sf").toFile(), v = new File(d, "versions/0.3"), etat = new File(d, "etat.json");
+        File d = java.nio.file.Files.createTempDirectory("sf").toFile(), v = new File(d, "versions/0.3"), etat = new File(d, "etat.json"), cle = new File(d, "cle.pem"), maj = new File(d, "boitier.maj"), recu = new File(d, "maj/paquet");
+        java.net.ServerSocket pour = publier(maj), pourBoitier = publier(new File(d, "boitier-voit.maj"));
+        String vraie = MajBoitier.source;
+        boolean ancien = version03 != programme;
         try {
-            File p = new File(v, "serveur/soundflag.exe");
+            MajBoitier.source = "http://127.0.0.1:" + pour.getLocalPort() + "/";
+            File p = new File(v, "serveur/soundflag.exe"), voit = new File(d, "boitier-voit.maj");
             p.getParentFile().mkdirs();
-            java.nio.file.Files.copy(programme.toPath(), p.toPath());
+            java.nio.file.Files.copy(version03.toPath(), p.toPath());
             ecrire(new File(v, "version"), "0.3\n");
             ecrire(new File(d, "socle"), "1\n");
-            plus = java.util.Map.of("MAJ", new File(d, "maj").getPath(), "MAJ_ETAT", etat.getPath());
+            String secrete = "MC4CAQAwBQYDK2VwBCIEIHNvdW5kZmxhZyBlc3NhaSwgcGFzIHVuIHNlY3JldCAh"; // clé d'essai, écrite pour ce fichier
+            ecrire(cle, "-----BEGIN PRIVATE KEY-----\n" + secrete + "\n-----END PRIVATE KEY-----\n");
+            plus = java.util.Map.of("MAJ", new File(d, "maj").getPath(), "MAJ_ETAT", etat.getPath(), "MAJ_SOURCE", "http://127.0.0.1:" + pourBoitier.getLocalPort() + "/", "MAJ_CLE", "MCowBQYDK2VwAyEAaijMhiB5QxmhOr4F4/UASHYFTyBuS27IAeHqHF9tJhc=");
             lancer(p);
             relier();
-            byte[] hasard = new byte[150_000];
-            new java.util.Random(1).nextBytes(hasard);
-            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
-            o.write(new byte[64]);
-            try (java.util.zip.GZIPOutputStream z = new java.util.zip.GZIPOutputStream(o)) { z.write("{\"version\":\"0.4\"}\n".getBytes("UTF-8")); z.write(hasard); }
-            MajBoitier.essai = o.toByteArray();
             ActivityController<GererActivity> g = Robolectric.buildActivity(GererActivity.class).setup();
-            attendre(() -> textes(g.get()).contains("Mise à jour 0.4 prête") && textes(g.get()).contains("Version 0.3"));
-            toucher(g.get(), "Mettre à jour le boîtier");
+            attendre(() -> textes(g.get()).contains("Impossible de chercher"));
+            assertEquals(!ancien, textes(g.get()).contains("tout seul, la nuit"));
+            g.stop();
+
+            assertEquals(0, new ProcessBuilder(programme.getPath(), "emballer", "0.4", cle.getPath(), System.getenv("SOUNDFLAG_BOITIER"), programme.getPath(), maj.getPath()).inheritIO().start().waitFor());
+            byte[] bon = java.nio.file.Files.readAllBytes(maj.toPath()), faux = bon.clone();
+            faux[5000] ^= 1;
+            java.nio.file.Files.write(maj.toPath(), faux);
+            java.nio.file.Files.write(voit.toPath(), faux);
+            g.start();
+            attendre(() -> textes(g.get()).contains("Mise à jour 0.4 prête"));
             android.app.Dialog avant = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            toucher(g.get(), "Mettre à jour le boîtier");
+            android.app.Dialog question = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertNotSame(avant, question);
             confirmer("Mettre à jour");
-            attendre(() -> org.robolectric.shadows.ShadowDialog.getLatestDialog() != avant);
-            assertTrue(textes(org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView()).contains("pas authentique"));
-            assertFalse(new File(d, "maj/paquet").exists());
+            attendre(() -> { // l'ancien le dit tout de suite, le nouveau après avoir téléchargé
+                android.app.Dialog x = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+                return textes(g.get()).contains("pas authentique") || x != question && textes(x.getWindow().getDecorView()).contains("pas authentique");
+            });
+            assertFalse(recu.exists());
+
+            java.nio.file.Files.write(maj.toPath(), bon);
+            if (!ancien) { // le boîtier n'a plus internet : il le dit, puis le téléphone le fait pour lui
+                assertTrue(voit.delete());
+                toucher(g.get(), "Mettre à jour le boîtier");
+                confirmer("Mettre à jour");
+                attendre(() -> textes(g.get()).contains("Ce téléphone peut le faire à sa place"));
+                assertFalse(recu.exists());
+            }
+            attendre(() -> boutons(g.get().getWindow().getDecorView(), "Mettre à jour le boîtier").size() == 1);
+            toucher(g.get(), "Mettre à jour le boîtier");
+            confirmer("Mettre à jour");
+            attendre(recu::exists);
+            assertArrayEquals(bon, java.nio.file.Files.readAllBytes(recu.toPath()));
             ecrire(etat, "{\"etape\":\"essai\",\"version\":\"0.4\"}");
-            attendre(() -> textes(g.get()).contains("Mise à jour en cours"));
+            attendre(() -> textes(g.get()).contains("Le boîtier vérifie"));
             ecrire(etat, "{\"etape\":\"rate\",\"version\":\"0.4\"}");
             attendre(() -> textes(g.get()).contains("remis tout seul la version d'avant"));
             g.stop();
         } finally {
-            MajBoitier.essai = null;
+            MajBoitier.source = vraie;
+            pour.close();
+            pourBoitier.close();
             boitier.destroy();
             boitier.waitFor();
             try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.walk(d.toPath())) { s.sorted(java.util.Comparator.reverseOrder()).forEach(x -> x.toFile().delete()); }
