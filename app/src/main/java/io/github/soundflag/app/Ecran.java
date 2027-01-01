@@ -1,13 +1,17 @@
 package io.github.soundflag.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -16,6 +20,7 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 /** Page qui défile : grand titre, cartes arrondies, gros textes et gros boutons. */
@@ -186,6 +191,45 @@ abstract class Ecran extends Activity {
         v.setMinHeight(dp(48));
         ou.addView(v, large(0));
         return v;
+    }
+
+    TextView note(String t) {
+        return texte(t, 15, R.color.discret, false);
+    }
+
+    @SuppressWarnings("UseSwitchCompatOrMaterialCode")
+    void option(LinearLayout ou, String t, String nom, boolean defaut, Runnable suite) {
+        Switch c = new Switch(this);
+        c.setText(t);
+        c.setTextSize(16);
+        c.setTextColor(getColor(R.color.encre));
+        c.setTrackDrawable(getDrawable(R.drawable.piste));
+        c.setThumbDrawable(getDrawable(R.drawable.pouce));
+        c.setTrackTintList(null);
+        c.setThumbTintList(null);
+        c.setBackground(null);
+        c.setSwitchMinWidth(dp(54));
+        c.setSwitchPadding(dp(12));
+        c.setMinHeight(dp(48));
+        c.setChecked(memoire.lireOption(nom, defaut));
+        c.setOnCheckedChangeListener((x, oui) -> {
+            memoire.option(nom, oui);
+            if (suite != null) suite.run();
+        });
+        ou.addView(c, large(0));
+        if (suite != null) suite.run();
+    }
+
+    static final int MICRO = 1;
+
+    /** Demande le micro. Si la personne a déjà refusé pour de bon, ouvre les réglages du téléphone. */
+    void autoriserMicro() {
+        if (memoire.lireOption("demande-micro", false) && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        memoire.option("demande-micro", true);
+        requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, MICRO);
     }
 
     static void montrer(View v, boolean oui) {

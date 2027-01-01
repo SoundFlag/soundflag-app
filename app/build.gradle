@@ -13,8 +13,8 @@ android {
         applicationId 'io.github.soundflag.app'
         minSdk 29
         targetSdk 34
-        versionCode 6
-        versionName '0.6'
+        versionCode 7
+        versionName '0.7'
     }
     signingConfigs {
         if (fichierSignature) publication {
@@ -25,18 +25,24 @@ android {
         }
     }
     buildTypes {
-        release { if (fichierSignature) signingConfig signingConfigs.publication }
+        release {
+            if (fichierSignature) signingConfig signingConfigs.publication
+            ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } // les vrais téléphones
+        }
+        debug { ndk { abiFilters 'x86_64' } } // l'émulateur
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    packaging { jniLibs { useLegacyPackaging = true } } // compressé : moins à télécharger
     // Hors Play Store : la règle sur le targetSdk du Play Store ne s'applique pas.
     testOptions { unitTests { includeAndroidResources = true } }
     lint { disable 'ExpiredTargetSdkVersion', 'OldTargetApi' }
 }
 
 dependencies {
+    implementation 'com.google.ai.edge.litert:litert:1.4.2' // Apache 2.0, voir NOTICE.md
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20250517'
     testImplementation 'org.robolectric:robolectric:4.16'

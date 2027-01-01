@@ -13,7 +13,6 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
-import android.widget.Switch;
 import android.widget.TextView;
 import java.io.IOException;
 import java.util.Locale;
@@ -28,8 +27,12 @@ public class ReglagesActivity extends Ecran {
         super.onCreate(b);
         apercu = new Sirene(this, memoire);
         entete("Réglages", true);
-        section("Pendant une alerte");
         LinearLayout c = carte();
+        c.addView(note("Boîtiers, ou micro de ce téléphone."));
+        c.addView(pilule("Qui écoute ?", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, OreillesActivity.class))), large(6));
+
+        section("Pendant une alerte");
+        c = carte();
         c.addView(note("Le téléphone vibre et l'écran clignote toujours."));
         option(c, "Flash du téléphone", "flash", true, null);
         option(c, "Sonnerie SoundFlag", "sonnerie", true, null);
@@ -57,18 +60,22 @@ public class ReglagesActivity extends Ecran {
 
         section("Serveur");
         c = carte();
-        c.addView(texte(String.valueOf(memoire.adresse()), 17, R.color.encre, false));
-        c.addView(pilule("Déconnecter ce téléphone", R.color.creux, R.color.danger, 17, () -> new AlertDialog.Builder(this).setMessage("Ce téléphone ne recevra plus aucune alerte.")
+        if (memoire.jeton() == null) {
+            c.addView(note("Ce téléphone marche seul. Un serveur sert à prévenir aussi d'autres téléphones, ou à utiliser un boîtier."));
+            c.addView(pilule("Relier à un serveur", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, RelierActivity.class))), large(8));
+        } else {
+            c.addView(texte(memoire.adresse(), 17, R.color.encre, false));
+            c.addView(pilule("Déconnecter ce téléphone", R.color.creux, R.color.danger, 17, () -> new AlertDialog.Builder(this).setMessage(memoire.ecouteIci() ? "Ce téléphone ne recevra plus les alertes des autres. Il continuera d'écouter seul." : "Ce téléphone ne recevra plus aucune alerte.")
                 .setPositiveButton("Déconnecter", (d, i) -> deconnecter()).setNegativeButton("Annuler", null).show()), large(12));
+        }
 
         section("À propos");
-        carte().addView(note("SoundFlag " + version() + "\nCode ouvert, usage non commercial (licence PolyForm Noncommercial 1.0.0)."
+        c = carte();
+        c.addView(note("SoundFlag " + version() + "\nCode ouvert, usage non commercial (licence PolyForm Noncommercial 1.0.0)."
                 + "\nCopyright 2026 SoundFlag, https://github.com/soundflag"
+                + "\n\nReconnaissance des sons : YAMNet et LiteRT, de Google (licence Apache 2.0). SoundFlag n'est pas un produit Google."
                 + "\n\nCette appli ne remplace pas un détecteur de fumée certifié."));
-    }
-
-    private TextView note(String t) {
-        return texte(t, 15, R.color.discret, false);
+        c.addView(pilule("Licences", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, LicencesActivity.class))), large(8));
     }
 
     private String version() {
@@ -77,29 +84,6 @@ public class ReglagesActivity extends Ecran {
         } catch (android.content.pm.PackageManager.NameNotFoundException e) {
             return "";
         }
-    }
-
-    @SuppressWarnings("UseSwitchCompatOrMaterialCode")
-    private void option(LinearLayout ou, String t, String nom, boolean defaut, Runnable suite) {
-        Switch c = new Switch(this);
-        c.setText(t);
-        c.setTextSize(16);
-        c.setTextColor(getColor(R.color.encre));
-        c.setTrackDrawable(getDrawable(R.drawable.piste));
-        c.setThumbDrawable(getDrawable(R.drawable.pouce));
-        c.setTrackTintList(null);
-        c.setThumbTintList(null);
-        c.setBackground(null);
-        c.setSwitchMinWidth(dp(54));
-        c.setSwitchPadding(dp(12));
-        c.setMinHeight(dp(48));
-        c.setChecked(memoire.lireOption(nom, defaut));
-        c.setOnCheckedChangeListener((x, oui) -> {
-            memoire.option(nom, oui);
-            if (suite != null) suite.run();
-        });
-        ou.addView(c, large(0));
-        if (suite != null) suite.run();
     }
 
     private void son(Son s) {

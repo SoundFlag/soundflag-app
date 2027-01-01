@@ -36,7 +36,7 @@ public class AccueilActivity extends Ecran {
     private LinearLayout etat, pieces, historique;
     private ImageView signe;
     private TextView titre, detail;
-    private View vu, notifications, batterie, pleinEcran;
+    private View vu, micro, notifications, batterie, pleinEcran;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -63,12 +63,14 @@ public class AccueilActivity extends Ecran {
         etat.addView(pieces, large(4));
 
         vu = bouton("J'ai vu", () -> EcouteService.lancer(this, EcouteService.VU));
+        micro = manque("Autoriser le micro", this::autoriserMicro);
         notifications = manque("Autoriser les notifications", this::autoriserNotifications);
         batterie = manque("Autoriser l'écoute en veille", this::autoriserVeille);
         pleinEcran = manque("Autoriser le plein écran", () -> {
             if (Build.VERSION.SDK_INT >= 34) startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, moi()));
         });
         bouton("Faire un essai", this::essayer);
+        page.addView(pilule("Qui écoute ?", R.color.carte, R.color.encre, 17, () -> startActivity(new Intent(this, OreillesActivity.class))), large(8));
         section("Derniers sons");
         historique = carte();
     }
@@ -112,7 +114,7 @@ public class AccueilActivity extends Ecran {
         l.setBackground(forme(this, getColor(R.color.carte), 26));
         l.setPadding(dp(18), dp(18), dp(18), dp(10));
         l.addView(texte("Essayer quel son ?", 20, R.color.encre, true));
-        TextView t = texte("Tous les appareils vont sonner.", 15, R.color.discret, false);
+        TextView t = texte(memoire.jeton() == null ? "Ce téléphone va sonner." : "Tous les appareils vont sonner.", 15, R.color.discret, false);
         t.setPadding(0, dp(2), 0, dp(6));
         l.addView(t);
         for (Son s : ESSAIS) {
@@ -162,8 +164,8 @@ public class AccueilActivity extends Ecran {
     @Override
     protected void onResume() {
         super.onResume();
-        if (memoire.jeton() == null) {
-            startActivity(new Intent(this, RelierActivity.class));
+        if (!memoire.utile()) {
+            startActivity(new Intent(this, BienvenueActivity.class));
             finish();
             return;
         }
@@ -180,12 +182,14 @@ public class AccueilActivity extends Ecran {
     }
 
     private void afficher() {
-        boolean relie = EcouteService.BIEN.equals(EcouteService.etat), aucun = EcouteService.boitiers.isEmpty();
-        String[] liste = relie && !aucun ? EcouteService.boitiers.split("\n") : new String[0];
+        String oreilles = EcouteService.oreilles(), ici = EcouteService.ici;
+        boolean seul = EcouteService.SEUL.equals(EcouteService.etat), relie = seul || EcouteService.BIEN.equals(EcouteService.etat), aucun = oreilles.isEmpty();
+        boolean entendIci = EcouteService.ENTEND.equals(ici), demarre = EcouteService.DEBUT.equals(ici);
+        String[] liste = aucun ? new String[0] : oreilles.split("\n");
         int sourds = 0;
         pieces.removeAllViews();
         for (String b : liste) {
-            boolean entend = b.startsWith("🟢");
+            boolean entend = !b.startsWith("🔴");
             if (!entend) sourds++;
             LinearLayout l = ligne();
             l.addView(icone(entend ? R.drawable.ic_boitier : R.drawable.ic_attention, 0xFFFFFFFF));
@@ -198,8 +202,9 @@ public class AccueilActivity extends Ecran {
             pieces.addView(l, large(6));
         }
         boolean bien = relie && !aucun && sourds == 0;
-        titre.setText(bien ? "La maison est écoutée" : !relie ? EcouteService.etat : aucun ? "Aucun boîtier" : sourds == 1 ? "Un boîtier en panne" : sourds + " boîtiers en panne");
-        detail.setText(bien ? "Chaque son important te sera signalé." : !relie ? "Pas d'alerte tant que le serveur n'est pas relié." : aucun ? "Ajoute-le depuis la page de gestion." : "Vérifie le branchement.");
+        boolean moiSourd = ici != null && !entendIci && !demarre;
+        titre.setText(bien && demarre ? "Un instant…" : bien ? (seul ? "La pièce est écoutée" : "La maison est écoutée") : !relie ? EcouteService.etat : aucun ? "Personne n'écoute" : sourds > 1 ? sourds + " appareils n'entendent plus" : moiSourd ? "Ce téléphone n'écoute plus" : "Un appareil n'entend plus");
+        detail.setText(bien && seul ? "Laisse ce téléphone dans la pièce, pas dans une poche." : bien ? "Chaque son important te sera signalé." : !relie ? (entendIci ? "Ce téléphone continue d'écouter seul." : "Pas d'alerte tant que le serveur n'est pas relié.") : aucun ? "Touche « Qui écoute ? » pour choisir." : moiSourd ? "Le micro est bloqué, ou pris par une autre appli." : "Vérifie qu'il est bien allumé.");
         signe.setImageResource(bien ? R.drawable.ic_bien : R.drawable.ic_attention);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 bien ? new int[] {0xFF5B4BE8, 0xFF3323A8} : new int[] {0xFFB3261E, 0xFF7A1020});
@@ -207,6 +212,7 @@ public class AccueilActivity extends Ecran {
         etat.setBackground(g);
 
         montrer(vu, !EcouteService.actives.isEmpty());
+        montrer(micro, memoire.ecouteIci() && !EcouteService.micPermis(this));
         montrer(notifications, !notificationsPermises());
         montrer(batterie, !getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()));
         montrer(pleinEcran, Build.VERSION.SDK_INT >= 34 && !getSystemService(NotificationManager.class).canUseFullScreenIntent());

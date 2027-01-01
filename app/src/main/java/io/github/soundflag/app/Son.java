@@ -11,8 +11,8 @@ enum Son {
     VERRE("Verre cassé", 0xFF444444, "💥", R.drawable.ic_verre, Mode.CONTINU, true, 0, 100, 100, 100, 100, 600, 700),
     TELEPHONE("Téléphone", 0xFF08702B, "📞", R.drawable.ic_telephone, Mode.SIMPLE, false, 0, 400, 200, 400, 1500),
     CHIEN("Chien", 0xFF8A5A00, "🐕", R.drawable.ic_chien, Mode.SIMPLE, false, 0, 200, 1500),
-    PANNE("Boîtier en panne", 0xFF003C5A, "⚠️", R.drawable.ic_attention, Mode.SIMPLE, false, 0, 500, 700),
-    RETOUR("Boîtier réparé", 0xFF08702B, "✅", R.drawable.ic_bien, Mode.SIMPLE, false, 0, 200, 1500),
+    PANNE("Appareil en panne", 0xFF003C5A, "⚠️", R.drawable.ic_attention, Mode.SIMPLE, false, 0, 500, 700),
+    RETOUR("Appareil rétabli", 0xFF08702B, "✅", R.drawable.ic_bien, Mode.SIMPLE, false, 0, 200, 1500),
     AUTRE("Autre", 0xFF003C5A, "⚠️", R.drawable.ic_attention, Mode.SIMPLE, false, 0, 500, 700);
 
     /** CONTINU : jusqu'à « J'ai vu ». SIMPLE : une notification. RIEN : dans l'historique seulement. */

@@ -12,6 +12,9 @@ final class Message {
     final String type, titre, de;
     final Son son;
     final boolean essai;
+    /** Appareil qui a entendu, 0 si inconnu. « moi » : c'était ce téléphone. */
+    final long appareil;
+    final boolean moi;
     private final String brut;
 
     private Message(JSONObject o) throws JSONException {
@@ -23,7 +26,27 @@ final class Message {
         de = o.optString("de");
         son = Son.de(o.optString("cle"));
         essai = "essai".equals(o.optString("texte"));
+        appareil = o.optLong("appareil");
+        moi = o.optBoolean("moi");
         brut = o.toString();
+    }
+
+    /** Alerte née sur ce téléphone. Numéro négatif tant que le serveur ne lui en a pas donné un. */
+    static Message locale(long id, Son s, boolean essai) {
+        try {
+            return new Message(new JSONObject().put("id", id).put("type", "alerte").put("heure", System.currentTimeMillis() / 1000)
+                    .put("de", "Ce téléphone").put("cle", s.cle()).put("titre", s.nom).put("texte", essai ? "essai" : JSONObject.NULL));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    Message numerotee(long id) {
+        try {
+            return new Message(new JSONObject(brut).put("id", id));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     static Message lire(String ligne) throws JSONException {

@@ -45,6 +45,44 @@ public class EcouteTest {
         assertFalse(Son.dansLaNuit(f, d, f) || Son.dansLaNuit(12 * 60, d, f) || Son.dansLaNuit(60, 60, 60));
     }
 
+    /** Les numéros et les seuils sont ceux du boîtier, vérifiés dans le fichier du modèle. */
+    @Test
+    public void sonsDuModele() throws Exception {
+        List<String> noms;
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile("src/main/assets/yamnet.tflite")) {
+            noms = new String(z.getInputStream(z.getEntry("yamnet_label_list.txt")).readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+        }
+        assertEquals(Detecteur.NOTES, noms.size());
+        StringBuilder l = new StringBuilder();
+        for (Son s : Son.values()) if (Detecteur.connait(s)) {
+            float[] r = Detecteur.reglage(s);
+            l.append(s.cle()).append(' ').append(r[0]);
+            for (int i = 1; i < r.length; i++) l.append(" | ").append(noms.get((int) r[i]));
+            l.append('\n');
+        }
+        assertEquals("alarme 0.3 | Smoke detector, smoke alarm | Fire alarm | Alarm | Siren | Civil defense siren\nsonnette 0.3 | Doorbell | Ding-dong\n"
+                + "porte 0.3 | Knock\nbebe 0.3 | Baby cry, infant cry\nverre 0.4 | Shatter\ntelephone 0.4 | Telephone | Telephone bell ringing | Ringtone\nchien 0.5 | Dog | Bark\n", l.toString());
+    }
+
+    @Test
+    public void detecteur() {
+        Detecteur d = new Detecteur();
+        short[] bloc = new short[Detecteur.PAS];
+        java.util.Arrays.fill(bloc, (short) 16384);
+        float[] f = d.glisser(bloc);
+        assertEquals("0.0 0.5 0.5", f[Detecteur.FENETRE - Detecteur.PAS - 1] + " " + f[Detecteur.FENETRE - Detecteur.PAS] + " " + f[Detecteur.FENETRE - 1]);
+        d.glisser(new short[Detecteur.PAS]);
+        assertEquals("l'ancien bloc a glissé", "0.5 0.5 0.0", f[0] + " " + f[Detecteur.FENETRE - Detecteur.PAS - 1] + " " + f[Detecteur.FENETRE - 1]);
+        float[] n = new float[Detecteur.NOTES];
+        n[349] = .29f;
+        assertEquals(List.of(), d.choisir(n, Detecteur.Bruit.AUCUN, 0));
+        n[350] = n[353] = n[391] = .31f;
+        assertEquals("le téléphone ne doit pas s'entendre", List.of(), d.choisir(n, Detecteur.Bruit.AUTRE, 0));
+        assertEquals("son vibreur n'est pas un coup à la porte", List.of(Son.ALARME, Son.SONNETTE), d.choisir(n, Detecteur.Bruit.ALERTE, 0));
+        assertEquals(List.of(Son.PORTE), d.choisir(n, Detecteur.Bruit.AUCUN, 9_999));
+        assertEquals(List.of(Son.ALARME, Son.SONNETTE), d.choisir(n, Detecteur.Bruit.AUCUN, 10_000));
+    }
+
     @Test
     public void adresse() {
         assertEquals("https://ex.org", Adresse.verifier(" ex.org/ "));

@@ -56,12 +56,161 @@ public class EcransTest {
     @Test
     public void premiereOuverture() {
         Activity a = Robolectric.buildActivity(AccueilActivity.class).setup().get();
-        assertEquals(RelierActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        assertEquals(BienvenueActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
         assertTrue(a.isFinishing());
         Activity r = Robolectric.buildActivity(RelierActivity.class).setup().get();
         assertTrue(textes(r).contains("Relier ce téléphone"));
         assertFalse("aucune adresse de serveur par défaut", textes(r).contains("://"));
         bouton(r.findViewById(android.R.id.content), "Relier").performClick();
+    }
+
+    /** Un faux micro : l'essai décide de ce qu'il entend. */
+    private static final class FauxMicro extends Micro {
+        final Suivi suivi;
+
+        FauxMicro(Context c, Suivi s) { super(c, s); suivi = s; }
+
+        @Override
+        public void run() { suivi.micro(null); }
+    }
+
+    private final java.util.List<FauxMicro> micros = new java.util.ArrayList<>();
+
+    private void attendre(java.util.function.BooleanSupplier quoi) throws Exception {
+        for (int i = 0; i < 200 && !quoi.getAsBoolean(); i++) { Thread.sleep(25); shadowOf(Looper.getMainLooper()).idle(); }
+        assertTrue(quoi.getAsBoolean());
+    }
+
+    @Before
+    public void fauxMicro() {
+        EcouteService.fabrique = (x, s) -> { FauxMicro f = new FauxMicro(x, s); micros.add(f); return f; };
+    }
+
+    private String notification() {
+        android.app.Notification n = shadowOf(c.getSystemService(NotificationManager.class)).getNotification(1);
+        return n.extras.getCharSequence("android.title") + " / " + n.extras.getCharSequence("android.text");
+    }
+
+    @Test
+    public void telephoneSeul() throws Exception {
+        Activity a = Robolectric.buildActivity(BienvenueActivity.class).setup().get();
+        assertFalse("jamais d'écoute sans le demander", new Memoire(c).ecouteIci());
+        bouton(a.findViewById(android.R.id.content), "Utiliser ce téléphone").performClick();
+        Memoire m = new Memoire(c);
+        assertTrue(m.ecouteIci() && m.utile() && !m.relaie());
+
+        // Micro refusé : on le dit, et rien n'écoute.
+        ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class, new Intent()).create().startCommand(0, 1);
+        assertEquals("Sans serveur / Ce téléphone : micro non autorisé", notification());
+        assertTrue(micros.isEmpty());
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        service.startCommand(0, 2);
+        attendre(() -> EcouteService.ENTEND.equals(EcouteService.ici));
+        assertEquals("À l'écoute / Ce téléphone entend", notification());
+
+        m.option("ici-chien", false);
+        FauxMicro f = micros.get(0);
+        f.suivi.entendu(Son.CHIEN);
+        f.suivi.entendu(Son.SONNETTE);
+        f.suivi.entendu(Son.SONNETTE);
+        attendre(() -> !EcouteService.actives.isEmpty());
+        assertEquals("chien pas choisi, sonnette une seule fois", 1, m.historique().size());
+        assertTrue(f.suivi.alerteEnCours() && shadowOf(c.getSystemService(Vibrator.class)).isVibrating());
+        service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 3);
+        assertTrue(EcouteService.actives.isEmpty() && m.actives().isEmpty());
+        service.withIntent(new Intent().setAction(EcouteService.ESSAI).putExtra("cle", "alarme")).startCommand(0, 4);
+        assertTrue("essai sans serveur", EcouteService.actives.get(0).essai);
+        service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 5);
+
+        // Micro pris par un appel : signalé après 30 s, puis tout redevient normal.
+        f.suivi.micro(Micro.BLOQUE);
+        attendre(() -> EcouteService.oreilles().startsWith("🔴"));
+        NotificationManager n = c.getSystemService(NotificationManager.class);
+        assertNull(shadowOf(n).getNotification(4));
+        shadowOf(Looper.getMainLooper()).idleFor(31, java.util.concurrent.TimeUnit.SECONDS);
+        assertNotNull(shadowOf(n).getNotification(4));
+        f.suivi.micro(null);
+        attendre(() -> shadowOf(n).getNotification(4) == null);
+        assertEquals("le même micro continue", 1, micros.size());
+        service.destroy();
+        assertNull(EcouteService.ici);
+    }
+
+    /** Ce téléphone entend, le serveur relaie, et « J'ai vu » repart vers les autres sans alerter deux fois ici. */
+    @Test(timeout = 60000)
+    public void relais() throws Exception {
+        Memoire m = new Memoire(c);
+        java.util.concurrent.BlockingQueue<String> demandes = new java.util.concurrent.LinkedBlockingQueue<>();
+        java.util.concurrent.BlockingQueue<java.net.Socket> fils = new java.util.concurrent.LinkedBlockingQueue<>();
+        java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress());
+        Thread t = new Thread(() -> {
+            while (!s.isClosed()) try {
+                java.net.Socket k = s.accept();
+                java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(k.getInputStream()));
+                String d = r.readLine(), l;
+                int taille = 0;
+                while (!(l = r.readLine()).isEmpty()) if (l.toLowerCase().startsWith("content-length:")) taille = Integer.parseInt(l.substring(15).trim());
+                char[] corps = new char[taille];
+                for (int i = 0; i < taille; i++) corps[i] = (char) r.read();
+                boolean fil = d.startsWith("GET");
+                k.getOutputStream().write(("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + (fil ? "{\"type\":\"debut\",\"dernier\":4}\n{\"type\":\"boitiers\",\"liste\":["
+                        + "{\"id\":1,\"nom\":\"Moi\",\"ok\":true,\"moi\":true},{\"id\":2,\"nom\":\"Bob\",\"ok\":true}]}\n" : "{}")).getBytes());
+                k.getOutputStream().flush();
+                if (fil) fils.add(k); else { k.close(); demandes.add(d.split(" ")[1] + " " + new String(corps)); }
+            } catch (java.io.IOException e) { return; }
+        });
+        t.setDaemon(true);
+        t.start();
+        m.relier("http://127.0.0.1:" + s.getLocalPort(), "j");
+        m.option("ecoute-ici", true);
+        assertTrue("le relais est actif par défaut", m.relaie());
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class, new Intent()).create().startCommand(0, 1);
+        attendre(() -> !EcouteService.boitiers.isEmpty() && EcouteService.ENTEND.equals(EcouteService.ici));
+        assertEquals("Synchronisé et à l'écoute / Ce téléphone entend · Bob entend", notification());
+        attendre(() -> demandes.stream().anyMatch(d -> d.startsWith("/api/vivant") && d.contains("\"ecoute\":true") && d.contains("\"micro\":true")));
+        demandes.clear();
+
+        micros.get(0).suivi.entendu(Son.SONNETTE);
+        attendre(() -> demandes.stream().anyMatch(d -> d.startsWith("/api/alerte") && d.contains("sonnette")));
+        assertEquals(1, EcouteService.actives.size());
+        service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 2); // vu avant le retour du serveur
+        assertTrue(EcouteService.actives.isEmpty());
+        long heure = System.currentTimeMillis() / 1000;
+        java.net.Socket k = fils.take();
+        String de = ",\"type\":\"alerte\",\"heure\":" + heure + ",\"de\":\"X\",\"titre\":\"T\",";
+        k.getOutputStream().write(("{\"id\":5" + de + "\"appareil\":1,\"moi\":true,\"cle\":\"sonnette\"}\n").getBytes());
+        attendre(() -> demandes.stream().anyMatch(d -> d.equals("/api/vu {\"jusqua\":5}")));
+        assertEquals("pas d'alerte en double", "0 1 5", EcouteService.actives.size() + " " + m.historique().size() + " " + m.historique().get(0).id);
+
+        // Bob n'est plus suivi : sa sonnette est ignorée, son alarme passe.
+        m.option("suit-2", false);
+        service.withIntent(new Intent()).startCommand(0, 3);
+        assertEquals("", EcouteService.boitiers);
+        k.getOutputStream().write(("{\"id\":6" + de + "\"appareil\":2,\"cle\":\"sonnette\"}\n{\"id\":7" + de + "\"appareil\":2,\"cle\":\"alarme\"}\n").getBytes());
+        attendre(() -> m.depuis() == 7);
+        assertEquals("1 ALARME", EcouteService.actives.size() + " " + EcouteService.actives.get(0).son);
+
+        // Écoute coupée : le serveur le sait, ce n'est pas une panne.
+        m.option("ecoute-ici", false);
+        service.startCommand(0, 4);
+        attendre(() -> demandes.stream().anyMatch(d -> d.startsWith("/api/vivant") && d.contains("\"ecoute\":false")));
+        attendre(() -> !m.lireOption("annonce", false));
+        service.destroy();
+        s.close();
+    }
+
+    @Test
+    public void quiEcoute() {
+        Activity a = Robolectric.buildActivity(OreillesActivity.class).setup().get();
+        assertTrue(textes(a).contains("Relier à un serveur") && !textes(a).contains("Prévenir aussi les autres"));
+        assertFalse(interrupteurs(a.findViewById(android.R.id.content)).get(0).isChecked());
+        new Memoire(c).relier("http://127.0.0.1:9", "j");
+        new Memoire(c).boitiers(new org.json.JSONArray(java.util.List.of(new org.json.JSONObject(java.util.Map.of("id", 2, "nom", "Salon", "ok", true)))));
+        a = Robolectric.buildActivity(OreillesActivity.class).setup().get();
+        assertTrue(textes(a).contains("Prévenir aussi les autres") && textes(a).contains("Salon"));
+        String l = textes(Robolectric.buildActivity(LicencesActivity.class).setup().get());
+        assertTrue(l.contains("YAMNet") && l.contains("Apache License") && l.contains("Mozilla Public License") && l.contains("PolyForm"));
     }
 
     @Test

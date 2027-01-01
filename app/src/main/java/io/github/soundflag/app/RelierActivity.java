@@ -12,7 +12,7 @@ import java.io.IOException;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Première ouverture : adresse du serveur et code donné par sa page de gestion. */
+/** Adresse du serveur et code donné par sa page de gestion. */
 public class RelierActivity extends Ecran {
     private EditText adresse, code, nom;
     private Button relier;
@@ -21,7 +21,7 @@ public class RelierActivity extends Ecran {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        entete("Relier ce téléphone", false);
+        entete("Relier ce téléphone", true);
         TextView aide = texte("L'adresse et le code sont sur la page de gestion de ton serveur, bouton « Ajouter un téléphone ».", 15, R.color.discret, false);
         aide.setPadding(0, 0, 0, dp(4));
         page.addView(aide);

@@ -29,11 +29,47 @@ final class Memoire {
     /** Nouveau serveur : on repart de zéro, les réglages restent. */
     void relier(String adresse, String jeton) {
         p.edit().putString("adresse", adresse).putString("jeton", jeton)
-                .remove("depuis").remove("historique").remove("actives").commit();
+                .remove("depuis").remove("historique").remove("actives").remove("boitiers").remove("annonce").commit();
     }
 
     void oublier() {
         relier(null, null);
+    }
+
+    /** Ce téléphone écoute-t-il avec son micro ? Jamais sans que la personne l'ait demandé. */
+    boolean ecouteIci() {
+        return lireOption("ecoute-ici", false);
+    }
+
+    /** Ce qu'il entend prévient aussi les autres téléphones et les boîtiers. */
+    boolean relaie() {
+        return ecouteIci() && jeton() != null && lireOption("relais", true);
+    }
+
+    boolean utile() {
+        return jeton() != null || ecouteIci();
+    }
+
+    boolean entendIci(Son s) {
+        return s == Son.ALARME || lireOption("ici-" + s.cle(), true);
+    }
+
+    /** Ce téléphone suit-il cet appareil ? Une alarme passe toujours. */
+    boolean suit(long appareil) {
+        return lireOption("suit-" + appareil, true);
+    }
+
+    /** Derniers appareils annoncés par le serveur. */
+    JSONArray boitiers() {
+        try {
+            return new JSONArray(p.getString("boitiers", "[]"));
+        } catch (JSONException e) {
+            return new JSONArray();
+        }
+    }
+
+    void boitiers(JSONArray l) {
+        p.edit().putString("boitiers", l.toString()).apply();
     }
 
     /** Numéro du dernier message reçu, -1 si aucun. */
@@ -104,6 +140,12 @@ final class Memoire {
         l.add(0, m);
         ecrire("historique", l.subList(0, Math.min(l.size(), HISTORIQUE_MAX)));
         return true;
+    }
+
+    void remplacer(Message ancien, Message nouveau) {
+        List<Message> l = historique();
+        for (int i = 0; i < l.size(); i++) if (l.get(i).id == ancien.id) l.set(i, nouveau);
+        ecrire("historique", l);
     }
 
     private List<Message> lire(String nom) {

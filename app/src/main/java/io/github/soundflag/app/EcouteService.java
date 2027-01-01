@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -15,22 +16,37 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.widget.Toast;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Tourne en permanence : écoute le serveur et tient l'alerte jusqu'à « J'ai vu ». */
+/** Tourne en permanence : écoute le serveur, le micro si la personne l'a demandé, et tient l'alerte jusqu'à « J'ai vu ». */
 public class EcouteService extends Service {
     static final String VU = "vu", REMONTRER = "remontrer", ESSAI = "essai";
-    static final String BIEN = "Synchronisé";
-    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3;
-    private static final long COUPURE_LONGUE = 5 * 60_000;
+    static final String BIEN = "Synchronisé", SEUL = "Sans serveur";
+    /** Micro de ce téléphone : DEBUT, ENTEND, ou le problème. */
+    static final String DEBUT = "démarrage", ENTEND = "entend";
+    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4;
+    private static final long COUPURE_LONGUE = 5 * 60_000, SOURD_LONG = 30_000;
+    private static final long VIE = 45_000; // le serveur dit un appareil absent après 150 s de silence
+
+    interface Fabrique {
+        Micro creer(Context c, Micro.Suivi s);
+    }
+
+    static Fabrique fabrique = Micro::new;
 
     /** Prévient les écrans ouverts. Fil principal seulement. */
     static final List<Runnable> ecrans = new ArrayList<>();
@@ -38,6 +54,8 @@ public class EcouteService extends Service {
     static String etat = "Arrêté";
     /** Une ligne par boîtier, vide si aucun. */
     static String boitiers = "";
+    /** null si ce téléphone n'écoute pas. */
+    static String ici;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private Memoire memoire;
@@ -48,13 +66,20 @@ public class EcouteService extends Service {
     private String adresse, jeton;
     private boolean coupe;
     private ConnectivityManager.NetworkCallback reseau;
+    private Micro micro;
+    private volatile long dernierTour;
+    private volatile String dernierMicro;
+    private long numeroLocal;
+    /** Alertes d'ici déjà vues avant que le serveur les ait numérotées. */
+    private final Set<Long> vuesIci = new HashSet<>();
+    private final ExecutorService vies = Executors.newSingleThreadExecutor(); // un seul à la fois : l'ordre compte
 
     static void lancer(Context c, String action) {
         lancer(c, action, null);
     }
 
     static void lancer(Context c, String action, Son son) {
-        if (new Memoire(c).jeton() == null) return;
+        if (!new Memoire(c).utile()) return;
         c.startForegroundService(new Intent(c, EcouteService.class).setAction(action).putExtra("cle", son == null ? null : son.cle()));
     }
 
@@ -94,11 +119,22 @@ public class EcouteService extends Service {
 
     @Override
     public int onStartCommand(Intent i, int drapeaux, int numero) {
-        Notification n = notifEcoute();
-        if (Build.VERSION.SDK_INT >= 34) startForeground(N_ECOUTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-        else startForeground(N_ECOUTE, n);
+        boolean permis = micPermis(this), ouvert = false;
+        if (memoire.ecouteIci() && permis) try {
+            premierPlan(true);
+            ouvert = true;
+        } catch (RuntimeException e) {
+            // Android ne rend le micro qu'à une appli que la personne vient d'ouvrir (après un redémarrage, par exemple)
+        }
+        if (!ouvert) premierPlan(false);
 
         brancher();
+        reglerMicro(ouvert, permis);
+        if (BIEN.equals(etat)) try {
+            montrerBoitiers(memoire.boitiers()); // le choix de « Qui écoute ? » a pu changer
+        } catch (JSONException e) {
+            // liste illisible : le serveur la renverra
+        }
         String action = i == null ? null : i.getAction();
         if (VU.equals(action)) vu();
         else if (ESSAI.equals(action)) essai(i.getStringExtra("cle"));
@@ -106,10 +142,122 @@ public class EcouteService extends Service {
         return START_STICKY;
     }
 
+    static boolean micPermis(Context c) {
+        return c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void premierPlan(boolean avecMicro) {
+        int genre = Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0;
+        if (avecMicro && Build.VERSION.SDK_INT >= 30) genre |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+        startForeground(N_ECOUTE, notifEcoute(), genre);
+    }
+
+    private void reglerMicro(boolean ouvert, boolean permis) {
+        if (!ouvert) {
+            arreterMicro();
+            changerIci(!memoire.ecouteIci() ? null : permis ? "ouvre l'appli pour reprendre" : "micro non autorisé");
+        } else if (micro == null || !ENTEND.equals(ici) && !DEBUT.equals(ici)) {
+            arreterMicro();
+            changerIci(DEBUT);
+            dernierMicro = DEBUT;
+            dernierTour = SystemClock.elapsedRealtime();
+            Micro[] moi = new Micro[1];
+            moi[0] = micro = fabrique.creer(this, new Micro.Suivi() {
+                @Override
+                public void entendu(Son s) {
+                    h.post(() -> {
+                        if (micro == moi[0] && memoire.entendIci(s)) entendre(s, false);
+                    });
+                }
+
+                @Override
+                public void micro(String probleme) {
+                    dernierTour = SystemClock.elapsedRealtime();
+                    String e = probleme == null ? ENTEND : probleme;
+                    if (e.equals(dernierMicro)) return;
+                    dernierMicro = e;
+                    h.post(() -> {
+                        if (micro == moi[0]) changerIci(e);
+                    });
+                }
+
+                @Override
+                public boolean alerteEnCours() {
+                    return !actives.isEmpty();
+                }
+            });
+            new Thread(micro, "micro").start();
+        }
+        h.removeCallbacks(vivre);
+        vivre.run();
+    }
+
+    private void arreterMicro() {
+        if (micro != null) micro.arreter();
+        micro = null;
+    }
+
+    private void changerIci(String e) {
+        if (Objects.equals(e, ici)) return;
+        ici = e;
+        h.removeCallbacks(signalerSourd);
+        if (e == null || e.equals(ENTEND)) notifs.cancel(N_SOURD);
+        else if (!e.equals(DEBUT)) h.postDelayed(signalerSourd, SOURD_LONG);
+        notifs.notify(N_ECOUTE, notifEcoute());
+        h.removeCallbacks(vivre);
+        h.post(vivre);
+        rafraichir();
+    }
+
+    private final Runnable signalerSourd = () -> notifs.notify(N_SOURD, new Notification.Builder(this, "info").setSmallIcon(R.drawable.cloche)
+            .setContentTitle("⚠️ Ce téléphone n'écoute plus").setContentText("Touche ici pour reprendre l'écoute.")
+            .setContentIntent(ouvrir(AccueilActivity.class)).build());
+
+    /** Vérifie que le micro avance, et le dit au serveur : les autres comptent sur ce téléphone. */
+    private final Runnable vivre = new Runnable() {
+        @Override
+        public void run() {
+            h.removeCallbacks(this); // jamais deux boucles
+            if (ENTEND.equals(ici) && SystemClock.elapsedRealtime() - dernierTour > 20_000) {
+                dernierMicro = "micro arrêté";
+                changerIci(dernierMicro);
+                return; // changerIci nous rappelle
+            }
+            String a = adresse, j = jeton;
+            boolean relaie = memoire.relaie() && ici != null, entend = ENTEND.equals(ici);
+            if (j != null && !DEBUT.equals(ici) && (relaie || memoire.lireOption("annonce", false))) {
+                memoire.option("annonce", true); // jusqu'à ce que le serveur sache que c'est fini
+                JSONObject o = new JSONObject();
+                try {
+                    o.put("ecoute", relaie).put("micro", entend);
+                } catch (JSONException e) {
+                    throw new IllegalStateException(e);
+                }
+                vies.execute(() -> {
+                    String probleme = Serveur.envoyer(a, j, "/api/vivant", o);
+                    h.post(() -> {
+                        if (probleme == null && !relaie && j.equals(jeton) && !memoire.relaie()) memoire.option("annonce", false);
+                    });
+                });
+            }
+            if (ici != null || memoire.lireOption("annonce", false)) h.postDelayed(this, VIE);
+        }
+    };
+
     private void brancher() {
         String a = memoire.adresse(), j = memoire.jeton();
-        if (j == null) {
+        if (!memoire.utile()) {
             stopSelf();
+            return;
+        }
+        if (j == null) {
+            if (fil != null) new Thread(fil::arreter).start();
+            fil = null;
+            adresse = jeton = null;
+            boitiers = "";
+            actives = memoire.actives();
+            surveiller(false);
+            changerEtat(SEUL);
             return;
         }
         if (j.equals(jeton)) return;
@@ -156,6 +304,7 @@ public class EcouteService extends Service {
                 Message m = Message.lire(o);
                 if (m == null) return;
                 if (m.estVu()) finir(m.jusqua);
+                else if (m.moi) confirmer(m);
                 else alerter(m);
                 memoire.depuis(m.id); // seulement après avoir retenu l'alerte
             }
@@ -165,9 +314,11 @@ public class EcouteService extends Service {
     }
 
     private void montrerBoitiers(JSONArray l) throws JSONException {
+        memoire.boitiers(l);
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < l.length(); i++) {
             JSONObject b = l.getJSONObject(i);
+            if (b.optBoolean("moi") || !memoire.suit(b.optLong("id"))) continue;
             s.append(b.getBoolean("ok") ? "🟢 " : "🔴 ").append(b.getString("nom")).append(b.getBoolean("ok") ? " entend" : " n'entend pas").append('\n');
         }
         String b = s.toString().trim();
@@ -180,17 +331,48 @@ public class EcouteService extends Service {
 
     private void finir(long jusqua) {
         List<Message> restent = new ArrayList<>();
-        for (Message a : actives) if (a.id > jusqua) restent.add(a);
+        for (Message a : actives) if (a.id > jusqua || a.id < 0) restent.add(a); // négatif : pas encore connue du serveur
         if (restent.size() != actives.size()) changerActives(restent);
     }
 
+    /** Un son reconnu par ce téléphone : l'alerte part d'ici tout de suite, puis le serveur la relaie. */
+    private void entendre(Son s, boolean essai) {
+        for (Message a : actives) if (a.son == s && !a.essai) return; // l'alerte dure déjà
+        numeroLocal = Math.min(numeroLocal - 1, -System.currentTimeMillis());
+        alerter(Message.locale(numeroLocal, s, essai));
+        if (essai || !memoire.relaie() || jeton == null) return;
+        JSONObject o = new JSONObject();
+        try {
+            o.put("cle", s.cle()).put("titre", s.nom);
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        poster("/api/alerte", o, "Les autres téléphones n'ont pas été prévenus");
+    }
+
+    /** Notre alerte revient du serveur avec son numéro : elle a déjà sonné ici. */
+    private void confirmer(Message m) {
+        Message locale = null;
+        for (Message a : memoire.historique()) if (a.id < 0 && a.son == m.son && !a.essai && Math.abs(a.heure - m.heure) < 600) locale = a; // la plus ancienne
+        if (locale == null) return;
+        Message n = locale.numerotee(m.id);
+        memoire.remplacer(locale, n);
+        List<Message> l = new ArrayList<>(actives);
+        for (int i = 0; i < l.size(); i++) if (l.get(i).id == locale.id) l.set(i, n);
+        memoire.actives(l);
+        actives = l;
+        if (vuesIci.remove(locale.id)) poster("/api/vu", new JSONObject(Collections.singletonMap("jusqua", m.id)), "« J'ai vu » pas transmis aux autres");
+        rafraichir();
+    }
+
     private void alerter(Message m) {
+        if (m.appareil != 0 && m.son != Son.ALARME && !memoire.suit(m.appareil)) return;
         if (!memoire.ajouter(m)) return;
         Son.Mode mode = m.son.mode(memoire.mode(m.son), memoire.nuit() && !memoire.laNuit(m.son));
         if (mode == Son.Mode.CONTINU && !m.tropVieux(System.currentTimeMillis() / 1000)) {
             List<Message> l = new ArrayList<>(actives);
             l.add(m);
-            l.sort((x, y) -> x.son != y.son ? x.son.compareTo(y.son) : Long.compare(y.id, x.id));
+            l.sort((x, y) -> x.son != y.son ? x.son.compareTo(y.son) : Long.compare(y.heure, x.heure));
             changerActives(l);
         } else if (mode != Son.Mode.RIEN) {
             notifs.notify("son", (int) m.id, new Notification.Builder(this, "info").setSmallIcon(R.drawable.cloche)
@@ -241,20 +423,23 @@ public class EcouteService extends Service {
     private void vu() {
         if (actives.isEmpty()) return;
         long dernier = 0;
-        for (Message m : actives) dernier = Math.max(dernier, m.id);
+        for (Message m : actives) {
+            dernier = Math.max(dernier, m.id);
+            if (m.id < 0 && !m.essai && memoire.relaie()) vuesIci.add(m.id);
+        }
         changerActives(new ArrayList<>());
-        poster("/api/vu", "jusqua", dernier, "« J'ai vu » pas transmis aux autres");
+        if (dernier > 0) poster("/api/vu", new JSONObject(Collections.singletonMap("jusqua", dernier)), "« J'ai vu » pas transmis aux autres");
     }
 
-    /** Passe par le serveur, pour vérifier toute la chaîne. */
+    /** Passe par le serveur, s'il y en a un, pour vérifier toute la chaîne. */
     private void essai(String cle) {
-        poster("/api/essai", "cle", cle, "Essai impossible");
+        if (jeton == null) entendre(Son.de(cle), true);
+        else poster("/api/essai", new JSONObject(Collections.singletonMap("cle", cle)), "Essai impossible");
     }
 
-    private void poster(String chemin, String nom, Object valeur, String echec) {
+    private void poster(String chemin, JSONObject corps, String echec) {
         String a = adresse, j = jeton;
         if (j == null) return;
-        JSONObject corps = new JSONObject(Collections.singletonMap(nom, valeur));
         new Thread(() -> {
             String probleme = Serveur.envoyer(a, j, chemin, corps);
             if (probleme != null) h.post(() -> Toast.makeText(this, echec + " : " + probleme, Toast.LENGTH_LONG).show());
@@ -269,11 +454,18 @@ public class EcouteService extends Service {
     }
 
     private Notification notifEcoute() {
-        // « À l'écoute » seulement si un boîtier entend vraiment.
-        boolean relie = BIEN.equals(etat), entend = relie && boitiers.contains("🟢");
-        String qui = !relie ? null : boitiers.isEmpty() ? "Aucun boîtier n'écoute" : boitiers.replace("🟢 ", "").replace("🔴 ", "").replace("\n", " · ");
-        return new Notification.Builder(this, "ecoute").setSmallIcon(R.drawable.cloche).setContentTitle(entend ? etat + " et à l'écoute" : etat).setContentText(qui)
+        // « À l'écoute » seulement si quelqu'un entend vraiment.
+        String o = oreilles(), titre = !o.contains("🟢") ? etat : SEUL.equals(etat) ? "À l'écoute" : etat + " et à l'écoute";
+        String qui = o.isEmpty() ? "Personne n'écoute" : o.replaceAll("(🟢|🟡|🔴) ", "").replace("\n", " · ");
+        return new Notification.Builder(this, "ecoute").setSmallIcon(R.drawable.cloche).setContentTitle(titre).setContentText(qui)
                 .setOngoing(true).setShowWhen(false).setContentIntent(ouvrir(AccueilActivity.class)).build();
+    }
+
+    /** Une ligne par appareil qui écoute : ce téléphone, puis les autres si le serveur répond. */
+    static String oreilles() {
+        String moi = ici == null ? "" : ENTEND.equals(ici) ? "🟢 Ce téléphone entend" : DEBUT.equals(ici) ? "🟡 Ce téléphone démarre" : "🔴 Ce téléphone : " + ici;
+        String autres = BIEN.equals(etat) ? boitiers : "";
+        return moi + (moi.isEmpty() || autres.isEmpty() ? "" : "\n") + autres;
     }
 
     private PendingIntent ouvrir(Class<?> ecran) {
@@ -304,6 +496,10 @@ public class EcouteService extends Service {
             new Thread(f::arreter).start();
         }
         jeton = null;
+        arreterMicro();
+        ici = null;
+        actives = Collections.emptyList(); // gardées dans Memoire, relues au prochain démarrage
+        vies.shutdown();
         h.removeCallbacksAndMessages(null);
         sirene.arreter();
         eveil.release();
