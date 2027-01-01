@@ -19,7 +19,7 @@ import org.json.JSONObject;
  * C'est lui qui vérifie la signature, garde l'ancienne version et la remet si la nouvelle ne marche pas.
  */
 final class MajBoitier {
-    static String source = "https://github.com/SoundFlag/soundflag-maj/releases/latest/download/boitier.maj";
+    static String source = "https://github.com/SoundFlag/soundflag-box/releases/latest/download/boitier.maj";
     /** Le boîtier refuse les demandes de plus de 128 Ko, une fois chiffrées. */
     private static final int MORCEAU = 60_000, MAX = 12 << 20, TETE = 64 << 10;
 
