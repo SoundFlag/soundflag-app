@@ -137,14 +137,27 @@ public class MiseEnRouteActivity extends Ecran {
         nouvelle("Connexion au boîtier…", null);
         String nom = memoire.nom();
         travailler(() -> {
-            Maison.Trouve t = Maison.saluer(Maison.portail);
-            if (t.adresse.equals(memoire.adresse())) Maison.hote(t.adresse, t.hote);
-            else if (t.etat.equals("neuf")) memoire.relier(t.adresse, Maison.reclamer(t, nom));
-            else return () -> {
-                quitter();
-                debut(t.etat.equals("attente") ? "Débranche le boîtier, puis rebranche-le" : "Ce boîtier est géré par un autre téléphone");
-            };
-            adresse = t.adresse;
+            String a = memoire.adresse();
+            if (Maison.est(a) && memoire.jeton() != null && Maison.estA(Maison.portail, a, memoire.jeton())) {
+                Maison.hote(a, Maison.portail);
+                adresse = a;
+            } else {
+                Maison.Trouve t;
+                try {
+                    t = Maison.saluer(Maison.portail);
+                } catch (Maison.Muet e) {
+                    t = null;
+                }
+                if (t == null || !t.etat.equals("neuf")) {
+                    String quoi = t != null && t.etat.equals("attente") ? "Débranche le boîtier, puis rebranche-le" : "Ce boîtier est géré par un autre téléphone";
+                    return () -> {
+                        quitter();
+                        debut(quoi);
+                    };
+                }
+                memoire.relier(t.adresse, Maison.reclamer(t, nom));
+                adresse = t.adresse;
+            }
             JSONObject o = Serveur.demander(adresse, memoire.jeton(), "GET", "/api/maison/wifi", null);
             return () -> choix(o.optJSONArray("liste"), o.isNull("erreur") ? null : o.optString("erreur"));
         }, e -> {
@@ -215,7 +228,7 @@ public class MiseEnRouteActivity extends Ecran {
                     return;
                 }
                 if (recherche != null) recherche.arreter();
-                recherche = new Recherche(MiseEnRouteActivity.this, 9_000, MiseEnRouteActivity.this::essayer);
+                recherche = new Recherche(MiseEnRouteActivity.this, 9_000, (x, a) -> essayer(x));
                 h.postDelayed(this, 10_000);
             }
         };
@@ -227,7 +240,7 @@ public class MiseEnRouteActivity extends Ecran {
         int moi = tour;
         new Thread(() -> {
             try {
-                if (hote.equals(Maison.portail) || !Maison.saluer(hote).adresse.equals(adresse)) return;
+                if (hote.equals(Maison.portail) || !Maison.estA(hote, adresse, memoire.jeton())) return;
                 Maison.hote(adresse, hote);
                 Serveur.demander(adresse, memoire.jeton(), "GET", "/api/maison", null);
             } catch (IOException | RuntimeException e) {

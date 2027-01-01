@@ -37,7 +37,7 @@ import org.json.JSONObject;
 
 /**
  * Mode « Maison seule » : le boîtier est sur le même Wi-Fi, sans internet ni compte. Tout est chiffré avec un secret
- * que seuls ce téléphone et le boîtier connaissent. Même écriture que serveur/maison.mjs.
+ * que seuls ce téléphone et le boîtier connaissent. Même écriture que serveur/coffre.go.
  * L'adresse retenue, « maison://numéro », ne change jamais ; l'hôte (http://192.168…) peut changer.
  * Hors de la maison, si un relais est réglé, les mêmes messages fermés passent par lui : il ne peut pas les lire.
  */
@@ -101,9 +101,14 @@ final class Maison {
 
     /** Le boîtier répond-il en direct ? Lui seul peut ouvrir la demande et fermer la réponse : un autre appareil à la même adresse ne trompe pas. */
     static boolean estIci(String adresse, String secret) {
+        return estA(hote(adresse), adresse, secret);
+    }
+
+    /** Ce boîtier-là est-il à cet hôte ? */
+    static boolean estA(String hote, String adresse, String secret) {
         Flux f = new Flux(adresse, secret, "GET /api/rien", new JSONObject(), 6000);
         try {
-            f.essayer(hote(adresse), false);
+            f.essayer(hote, false);
             return f.reponse != null;
         } catch (IOException | RuntimeException e) {
             return false;
@@ -210,8 +215,24 @@ final class Maison {
         }
     }
 
+    /** Il y a quelque chose à cette adresse, mais ça raccroche sans un mot : c'est ce que fait un boîtier déjà relié, face à un téléphone qu'il ne connaît pas. */
+    static final class Muet extends IOException {
+        Muet(IOException e) {
+            super("Il ne répond pas à ce téléphone", e);
+        }
+    }
+
+    /** Seul un boîtier qui attend son premier téléphone se présente. Muet s'il en a déjà un. */
     static Trouve saluer(String hote) throws IOException {
-        JSONObject r = simple(hote, "GET", "/maison", null);
+        JSONObject r;
+        try {
+            r = simple(hote, "GET", "/maison", null);
+        } catch (Serveur.Refus | java.net.SocketTimeoutException | java.net.ConnectException | java.net.NoRouteToHostException | java.net.UnknownHostException e) {
+            throw e;
+        } catch (IOException e) {
+            if (!possible()) throw e;
+            throw new Muet(e);
+        }
         String a = adresse(r.optString("id"));
         if (a == null) throw new Serveur.Refus(200, "Ce n'est pas un boîtier SoundFlag");
         return new Trouve(a, hote, r.optString("etat"));

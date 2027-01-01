@@ -76,7 +76,7 @@ public class MaisonActivity extends Ecran {
             return;
         }
         etat.setText("Recherche…");
-        recherche = new Recherche(this, DUREE, x -> saluer(x, false));
+        recherche = new Recherche(this, DUREE, (x, a) -> saluer(x, a, false));
         h.postDelayed(() -> {
             if (cartes.isEmpty() && !occupe) etat.setText("Aucun boîtier trouvé.");
         }, DUREE);
@@ -89,14 +89,20 @@ public class MaisonActivity extends Ecran {
             return;
         }
         etat.setText("Connexion…");
-        saluer(x, true);
+        saluer(x, null, true);
     }
 
-    private void saluer(String x, boolean tape) {
+    /** annonce : l'adresse durable que le boîtier annonce sur le réseau, ou null si on a tapé la sienne. */
+    private void saluer(String x, String annonce, boolean tape) {
         new Thread(() -> {
             try {
                 Maison.Trouve t = Maison.saluer(x);
                 runOnUiThread(() -> montrer(t));
+            } catch (Maison.Muet e) {
+                runOnUiThread(() -> {
+                    if (annonce != null) montrer(new Maison.Trouve(annonce, x, "pris"));
+                    else if (!occupe && !isDestroyed()) etat.setText("S'il y a un boîtier à cette adresse, il a déjà un téléphone. Sur celui-ci : Réglages, «\u00a0Ajouter un téléphone\u00a0». Puis scanne son QR code.");
+                });
             } catch (IOException | RuntimeException e) {
                 if (tape) runOnUiThread(() -> etat.setText(e instanceof Serveur.Refus ? e.getMessage() : "Rien ne répond à cette adresse."));
             }

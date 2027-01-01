@@ -39,19 +39,32 @@ public class MaisonTest {
     @Before
     public void demarrer() throws Exception {
         String d = System.getenv("SOUNDFLAG_BOITIER");
-        Assume.assumeTrue("programme du boîtier absent", d != null && new File(d, "serveur/serveur.mjs").exists());
+        Assume.assumeTrue("programme du boîtier absent", d != null && new File(d, "serveur/main.go").exists());
         base = File.createTempFile("maison", ".db");
         m.option("accord-1", true);
-        lancer(d);
+        if (programme == null) {
+            File p = File.createTempFile("soundflag", ".exe"); // le boîtier est en Go : GO, ou « go »
+            p.deleteOnExit();
+            construire(p, "serveur");
+            programme = p;
+        }
+        lancer(programme);
     }
 
-    private void lancer(String d) throws Exception {
+    private static File programme;
+
+    private static void construire(File p, String dossier) throws Exception {
+        String go = System.getenv("GO");
+        assertEquals(0, new ProcessBuilder(go == null ? "go" : go, "build", "-o", p.getPath(), ".").directory(new File(System.getenv("SOUNDFLAG_BOITIER"), dossier)).inheritIO().start().waitFor());
+    }
+
+    private void lancer(File quoi) throws Exception {
         try (java.net.ServerSocket s = new java.net.ServerSocket(0)) { port = s.getLocalPort(); }
-        ProcessBuilder p = new ProcessBuilder("node", "--no-warnings", "serveur.mjs").directory(new File(d, "serveur")).redirectErrorStream(true).redirectOutput(new File(base.getPath() + ".log"));
-        p.environment().putAll(java.util.Map.of("MAISON", "1", "PORT", "" + port, "FICHIER", base.getPath(), "WIFI", wifi ? "1" : "", "NMCLI", new File(d, "serveur/faux-nmcli.mjs").getPath(), "FAUX_NMCLI", base.getPath() + ".nm"));
+        ProcessBuilder p = new ProcessBuilder(quoi.getPath()).redirectErrorStream(true).redirectOutput(new File(base.getPath() + ".log"));
+        p.environment().putAll(java.util.Map.of("MAISON", "1", "HOTE", "127.0.0.1", "PORT", "" + port, "FICHIER", base.getPath(), "WIFI", wifi ? "1" : "", "NMCLI", new File(System.getenv("SOUNDFLAG_BOITIER"), "serveur/faux-nmcli.mjs").getPath(), "FAUX_NMCLI", base.getPath() + ".nm"));
         p.environment().putAll(plus);
         boitier = p.start();
-        attendre(() -> { try { return Maison.saluer(hote()) != null; } catch (java.io.IOException e) { return false; } });
+        attendre(() -> { try { return ((java.net.HttpURLConnection) new java.net.URL(hote() + "/sante").openConnection()).getResponseCode() == 200; } catch (java.io.IOException e) { return false; } });
     }
 
     @After
@@ -173,8 +186,8 @@ public class MaisonTest {
         accueil = Robolectric.buildActivity(AccueilActivity.class).setup().get();
         assertTrue(textes(accueil), textes(accueil).contains("Pas relié à la maison") && textes(accueil).contains("Tu ne recevras pas d'alerte."));
         assertTrue(shadowOf(n).getNotification(1).extras.getCharSequence("android.title").toString().contains("SoundFlag : pas relié à la maison"));
-        lancer(System.getenv("SOUNDFLAG_BOITIER"));
-        assertEquals(m.adresse(), Maison.saluer(hote()).adresse);
+        lancer(programme);
+        assertTrue("reconnu à sa nouvelle adresse", Maison.estA(hote(), m.adresse(), m.jeton()));
         Maison.hote(m.adresse(), hote());
         attendre(() -> EcouteService.BIEN.equals(EcouteService.etat));
         attendre(() -> hote().equals(c.getSharedPreferences("alerte", 0).getString("hote", null)));
@@ -188,19 +201,19 @@ public class MaisonTest {
         boitier.waitFor();
         File d = java.nio.file.Files.createTempDirectory("sf").toFile(), v = new File(d, "versions/0.3"), etat = new File(d, "etat.json");
         try {
-            java.nio.file.Path de = new File(System.getenv("SOUNDFLAG_BOITIER"), "serveur").toPath();
-            new File(v, "serveur").mkdirs();
-            for (File f : de.toFile().listFiles()) if (f.isFile()) java.nio.file.Files.copy(f.toPath(), new File(v, "serveur/" + f.getName()).toPath());
+            File p = new File(v, "serveur/soundflag.exe");
+            p.getParentFile().mkdirs();
+            java.nio.file.Files.copy(programme.toPath(), p.toPath());
             ecrire(new File(v, "version"), "0.3\n");
             ecrire(new File(d, "socle"), "1\n");
             plus = java.util.Map.of("MAJ", new File(d, "maj").getPath(), "MAJ_ETAT", etat.getPath());
-            lancer(v.getPath());
+            lancer(p);
             relier();
-            byte[] hasard = new byte[30_000];
+            byte[] hasard = new byte[150_000];
             new java.util.Random(1).nextBytes(hasard);
             java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
             o.write(new byte[64]);
-            try (java.util.zip.GZIPOutputStream z = new java.util.zip.GZIPOutputStream(o)) { z.write(new JSONObject().put("version", "0.4").put("x", java.util.Base64.getEncoder().encodeToString(hasard)).toString().getBytes("UTF-8")); }
+            try (java.util.zip.GZIPOutputStream z = new java.util.zip.GZIPOutputStream(o)) { z.write("{\"version\":\"0.4\"}\n".getBytes("UTF-8")); z.write(hasard); }
             MajBoitier.essai = o.toByteArray();
             ActivityController<GererActivity> g = Robolectric.buildActivity(GererActivity.class).setup();
             attendre(() -> textes(g.get()).contains("Mise à jour 0.4 prête") && textes(g.get()).contains("Version 0.3"));
@@ -229,7 +242,7 @@ public class MaisonTest {
         boitier.destroy();
         boitier.waitFor();
         wifi = true;
-        lancer(System.getenv("SOUNDFLAG_BOITIER"));
+        lancer(programme);
         Maison.portail = hote();
         MiseEnRouteActivity a = Robolectric.buildActivity(MiseEnRouteActivity.class).setup().get();
         toucher(a, "Trouver le boîtier");
@@ -265,8 +278,7 @@ public class MaisonTest {
     private void lancerRelais(int p) throws Exception {
         File programme = new File(base.getPath() + ".relais.exe"); // le relais est en Go : GO, ou « go »
         programme.deleteOnExit();
-        String go = System.getenv("GO");
-        assertEquals(0, new ProcessBuilder(go == null ? "go" : go, "build", "-o", programme.getPath(), ".").directory(new File(System.getenv("SOUNDFLAG_BOITIER"), "relais")).inheritIO().start().waitFor());
+        construire(programme, "relais");
         ProcessBuilder b = new ProcessBuilder(programme.getPath()).redirectErrorStream(true).redirectOutput(new File(base.getPath() + ".relais"));
         b.environment().putAll(java.util.Map.of("HOTE", "127.0.0.1", "PORT", "" + p, "ACCES", CODE));
         relais = b.start();
@@ -413,15 +425,29 @@ public class MaisonTest {
             Serveur.demander(m.adresse(), "faux", "GET", "/api/maison", null);
             fail();
         } catch (Serveur.Refus e) {
-            assertEquals(401, e.code);
+            fail("il ne doit rien répondre");
+        } catch (java.io.IOException e) {
+            // voulu
         }
-        Maison.Trouve t = Maison.saluer(hote());
-        assertEquals("pris", t.etat);
+        // Le boîtier a son téléphone : il ne dit plus rien aux autres, et l'écran l'explique.
         try {
-            Maison.reclamer(t, "x");
+            Maison.saluer(hote());
+            fail();
+        } catch (Maison.Muet e) {
+            // voulu
+        }
+        try {
+            Maison.reclamer(new Maison.Trouve(m.adresse(), hote(), "neuf"), "x");
             fail();
         } catch (Serveur.Refus e) {
-            assertEquals(403, e.code);
+            fail("il ne doit rien répondre");
+        } catch (java.io.IOException e) {
+            // voulu
         }
+        assertFalse(Maison.estA(hote(), m.adresse(), "faux"));
+        Activity a = Robolectric.buildActivity(MaisonActivity.class).setup().get();
+        trouver(a.getWindow().getDecorView(), EditText.class, "192.168.1.20:8080").setText("127.0.0.1:" + port);
+        toucher(a, "Essayer cette adresse");
+        attendre(() -> textes(a).contains("il a déjà un téléphone"));
     }
 }

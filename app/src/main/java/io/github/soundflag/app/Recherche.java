@@ -8,12 +8,12 @@ import android.os.Looper;
 import java.net.Inet4Address;
 import java.util.ArrayDeque;
 import java.util.Queue;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 /** Cherche les boîtiers sur le Wi-Fi, comme on cherche une imprimante. À utiliser depuis le fil principal. */
 final class Recherche {
     private final NsdManager annuaire;
-    private final Consumer<String> trouve;
+    private final BiConsumer<String, String> trouve;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Queue<NsdServiceInfo> attente = new ArrayDeque<>();
     private boolean occupe, finie;
@@ -44,8 +44,8 @@ final class Recherche {
         public void onServiceLost(NsdServiceInfo s) {}
     };
 
-    /** « trouve » reçoit un hôte, par exemple http://192.168.1.20:8080. Rien ne prouve encore que c'est le bon boîtier. */
-    Recherche(Context c, long duree, Consumer<String> trouve) {
+    /** « trouve » reçoit un hôte, par exemple http://192.168.1.20:8080, et l'adresse durable annoncée, ou null. Rien ne prouve encore que c'est vrai. */
+    Recherche(Context c, long duree, BiConsumer<String, String> trouve) {
         annuaire = c.getSystemService(NsdManager.class);
         this.trouve = trouve;
         if (annuaire == null) return;
@@ -79,7 +79,8 @@ final class Recherche {
         occupe = false;
         if (i != null && !finie && i.getHost() instanceof Inet4Address) {
             String hote = Maison.verifierHote(i.getHost().getHostAddress() + ":" + i.getPort());
-            if (hote != null) trouve.accept(hote);
+            byte[] id = i.getAttributes().get("id");
+            if (hote != null) trouve.accept(hote, id == null ? null : Maison.adresse(new String(id, java.nio.charset.StandardCharsets.US_ASCII)));
         }
         suivant();
     }

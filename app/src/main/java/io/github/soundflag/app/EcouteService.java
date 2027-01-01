@@ -472,17 +472,17 @@ public class EcouteService extends Service {
         long t = SystemClock.elapsedRealtime();
         if (!Maison.est(a) || t - derniereRecherche < 60_000 || !Maison.possible()) return;
         derniereRecherche = t;
+        String j = jeton;
         if (recherche != null) recherche.arreter();
-        recherche = new Recherche(this, 10_000, hote -> new Thread(() -> {
-            try {
-                if (!Maison.saluer(hote).adresse.equals(a) || hote.equals(Maison.hote(a))) return;
-                Maison.hote(a, hote); // un imposteur ne pourra rien déchiffrer : au pire, on cherchera encore
+        recherche = new Recherche(this, 10_000, (hote, annonce) -> {
+            if (j == null || annonce != null && !annonce.equals(a) || hote.equals(Maison.hote(a))) return;
+            new Thread(() -> {
+                if (!Maison.estA(hote, a, j)) return; // lui seul peut ouvrir notre demande
+                Maison.hote(a, hote);
                 Fil f = fil;
                 if (f != null) f.rebrancher();
-            } catch (IOException | RuntimeException e) {
-                // pas lui
-            }
-        }).start());
+            }, "recherche").start();
+        });
     }
 
     private void recevoir(JSONObject o) {

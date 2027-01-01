@@ -1,10 +1,12 @@
 package io.github.soundflag.app;
 
 import android.content.Context;
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.zip.GZIPInputStream;
@@ -16,8 +18,8 @@ import org.json.JSONObject;
  * C'est lui qui vérifie la signature, garde l'ancienne version et la remet si la nouvelle ne marche pas.
  */
 final class MajBoitier {
-    /** Le boîtier refuse les demandes de plus de 8 Ko, une fois chiffrées. */
-    private static final int MORCEAU = 4000;
+    /** Le boîtier refuse les demandes de plus de 128 Ko, une fois chiffrées. */
+    private static final int MORCEAU = 60_000;
     /** Fichier donné par les essais. */
     static byte[] essai;
 
@@ -36,8 +38,11 @@ final class MajBoitier {
             if (b == null) try (InputStream i = c.getAssets().open("boitier.maj")) {
                 b = lire(i);
             }
-            // 64 octets de signature, puis la description compressée.
-            String v = new JSONObject(new String(lire(new GZIPInputStream(new ByteArrayInputStream(b, 64, b.length - 64))), "UTF-8")).getString("version");
+            // 64 octets de signature, puis, compressés, une ligne de description et les fichiers.
+            String v;
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(new GZIPInputStream(new ByteArrayInputStream(b, 64, b.length - 64)), "UTF-8"))) {
+                v = new JSONObject(r.readLine()).getString("version");
+            }
             return new MajBoitier(b, v);
         } catch (IOException | JSONException | RuntimeException e) {
             return null;
