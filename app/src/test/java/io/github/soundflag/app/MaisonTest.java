@@ -273,6 +273,19 @@ public class MaisonTest {
         attendre(() -> !Maison.parRelais(a) && EcouteService.BIEN.equals(EcouteService.etat));
         attendre(() -> m.ou().equals("maison") && !m.dehors());
 
+        // À la maison, un relais en panne ne change rien : même après une coupure du Wi-Fi, l'alerte passe.
+        relais.destroy();
+        relais.waitFor();
+        reseauChange();
+        Thread.sleep(1000);
+        attendre(() -> !Maison.parRelais(a) && EcouteService.BIEN.equals(EcouteService.etat));
+        service.withIntent(new Intent().setAction(EcouteService.ESSAI).putExtra("cle", "sonnette")).startCommand(0, 5);
+        attendre(() -> EcouteService.actives.size() == 1);
+        service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 6);
+        attendre(() -> EcouteService.actives.isEmpty());
+        lancerRelais(p);
+        attendre(() -> { try { return Serveur.demander(a, m.jeton(), "GET", "/api/maison", null).getJSONObject("relais").getBoolean("relie"); } catch (Exception e) { return false; } });
+
         // Un autre appareil a pris l'adresse du boîtier : il ne trompe pas, on passe par le relais.
         java.net.ServerSocket faux = new java.net.ServerSocket(0);
         new Thread(() -> {

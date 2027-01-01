@@ -37,7 +37,7 @@ Le téléphone qui écoute doit être posé dans la pièce, branché si possible
 ## Ce qu'elle fait
 
 - **Sept sons** : alarme, sonnette, coups à la porte, bébé, verre cassé, téléphone, chien. Chacun a sa couleur et sa vibration.
-- **Sa propre sonnerie**, avec une version plus pressante pour l'alarme. On peut la couper.
+- **Sa propre sonnerie**, avec une version plus pressante pour l'alarme. Elle monte petit à petit, a son propre volume, et sonne même en silencieux. On peut la couper, ou lui faire suivre le silencieux.
 - **Un choix pour chaque son** : alerte continue, simple notification ou rien. L'alarme ne peut pas être coupée.
 - **La nuit** : aux heures choisies, seuls les sons que tu as gardés préviennent. L'alarme prévient toujours.
 - **Qui écoute ?** : ce téléphone, les autres, les boîtiers. Tu choisis lesquels, et quels sons ce téléphone reconnaît.

@@ -432,6 +432,53 @@ public class EcransTest {
         assertTrue(textes(Robolectric.buildActivity(AccueilActivity.class).setup().get()).contains("Rien pour l'instant"));
     }
 
+    @Test
+    public void volume() {
+        android.media.AudioManager a = c.getSystemService(android.media.AudioManager.class);
+        int s = android.media.AudioManager.STREAM_ALARM, max = a.getStreamMaxVolume(s);
+        a.setStreamVolume(s, 2, 0);
+        java.util.List<android.media.MediaPlayer> airs = new java.util.ArrayList<>();
+        ShadowMediaPlayer.setMediaInfoProvider(x -> new ShadowMediaPlayer.MediaInfo(3600, 0));
+        ShadowMediaPlayer.setCreateListener((lecteur, ombre) -> airs.add(lecteur));
+        Memoire m = new Memoire(c);
+        Sirene x = new Sirene(c, m, false);
+        a.setRingerMode(android.media.AudioManager.RINGER_MODE_SILENT);
+        x.demarrer(Son.SONNETTE);
+        assertEquals("sonne fort même en silencieux", max, a.getStreamVolume(s));
+        assertEquals(0.1f, shadowOf(airs.get(0)).getLeftVolume(), 0.01f);
+        shadowOf(Looper.getMainLooper()).idleFor(10, java.util.concurrent.TimeUnit.SECONDS);
+        float milieu = shadowOf(airs.get(0)).getLeftVolume();
+        assertTrue("monte petit à petit : " + milieu, milieu > 0.2f && milieu < 0.5f);
+        shadowOf(Looper.getMainLooper()).idleFor(11, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(1f, shadowOf(airs.get(0)).getLeftVolume(), 0.001f);
+        x.demarrer(Son.ALARME);
+        shadowOf(Looper.getMainLooper()).idleFor(4, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals("alarme : vite à fond", 1f, shadowOf(airs.get(1)).getLeftVolume(), 0.001f);
+        x.arreter();
+        assertEquals("le réglage du téléphone revient", 2, a.getStreamVolume(s));
+
+        x.demarrer(Son.SONNETTE); // appli coupée en pleine alerte : rendu au démarrage suivant
+        assertEquals(max, a.getStreamVolume(s));
+        new Sirene(c, new Memoire(c), false).rendreVolume();
+        assertEquals(2, a.getStreamVolume(s));
+        x.arreter();
+
+        m.minute("volume", 40);
+        Sirene essai = new Sirene(c, m, true);
+        essai.demarrer(Son.SONNETTE);
+        assertEquals(Math.round(max * 0.4f), a.getStreamVolume(s));
+        assertEquals("aperçu : tout de suite au volume choisi", 1f, shadowOf(airs.get(airs.size() - 1)).getLeftVolume(), 0.001f);
+        essai.arreter();
+
+        int avant = airs.size();
+        m.option("silencieux", true);
+        x.demarrer(Son.SONNETTE);
+        assertEquals("suit le silencieux", avant, airs.size());
+        assertTrue(shadowOf(c.getSystemService(Vibrator.class)).isVibrating());
+        assertEquals(2, a.getStreamVolume(s));
+        x.arreter();
+    }
+
     @Test(timeout = 60000)
     public void alertePuisVu() throws Exception {
         Memoire m = new Memoire(c);

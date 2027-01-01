@@ -139,7 +139,8 @@ public class EcouteService extends Service {
     public void onCreate() {
         enCours = this;
         memoire = new Memoire(this);
-        sirene = new Sirene(this, memoire);
+        sirene = new Sirene(this, memoire, false);
+        sirene.rendreVolume(); // appli coupée en pleine alerte
         notifs = getSystemService(NotificationManager.class);
         notifs.cancel(N_ARRET);
         canal(notifs, "ecoute", "État de la connexion", NotificationManager.IMPORTANCE_LOW);

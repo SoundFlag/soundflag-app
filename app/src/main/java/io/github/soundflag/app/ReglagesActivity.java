@@ -21,7 +21,7 @@ public class ReglagesActivity extends Ecran {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        apercu = new Sirene(this, memoire);
+        apercu = new Sirene(this, memoire, true);
         entete("Réglages", true);
         LinearLayout c = carte();
         c.addView(note("Boîtiers, ou micro de ce téléphone."));
@@ -31,7 +31,15 @@ public class ReglagesActivity extends Ecran {
         c = carte();
         c.addView(note("Le téléphone vibre et l'écran clignote toujours."));
         option(c, "Flash du téléphone", "flash", true, null);
-        option(c, "Sonnerie SoundFlag", "sonnerie", true, null);
+        LinearLayout son = colonne();
+        son.addView(note("Volume de l'alerte. Le son monte petit à petit, très vite pour l'alarme. Ton réglage du téléphone revient après."));
+        int v = memoire.lireMinute("volume", 100), n = 0;
+        while (n < 2 && Sirene.VOLUMES[n] < v) n++;
+        son.addView(choix("Volume de l'alerte", new String[] {"Faible", "Moyen", "Fort"}, n, i -> memoire.minute("volume", Sirene.VOLUMES[i])), large(6));
+        option(son, "Suivre le silencieux du téléphone", "silencieux", false, null);
+        son.addView(note("Éteint : ça sonne même en silencieux. Allumé : vibration et flash seulement, même pour l'alarme."));
+        option(c, "Sonnerie SoundFlag", "sonnerie", true, () -> montrer(son, memoire.lireOption("sonnerie", true)));
+        c.addView(son);
 
         section("Pour chaque son");
         TextView aide = note("Insiste : jusqu'à « J'ai vu ».\nDiscret : une simple notification.");
@@ -111,6 +119,7 @@ public class ReglagesActivity extends Ecran {
 
     private void finApercu() {
         if (EcouteService.actives.isEmpty()) apercu.arreter();
+        else apercu.ceder();
     }
 
     private Button heure(String nom, String cle, int defaut) {
