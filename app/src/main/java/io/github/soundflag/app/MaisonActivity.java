@@ -1,5 +1,6 @@
 package io.github.soundflag.app;
 
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.os.Bundle;
@@ -100,6 +101,12 @@ public class MaisonActivity extends Ecran {
                 Maison.Trouve t = Maison.saluer(x);
                 runOnUiThread(() -> montrer(t));
             } catch (Maison.Muet e) {
+                Sauvegarde.Second s = Sauvegarde.second(memoire, x);
+                if (s != null) {
+                    boolean principal = Maison.estIci(s.maison.adresse, s.maison.jeton);
+                    runOnUiThread(() -> montrerSecond(s, x, principal));
+                    return;
+                }
                 runOnUiThread(() -> {
                     if (annonce != null) montrer(new Maison.Trouve(annonce, x, "pris"));
                     else if (!occupe && !isDestroyed()) etat.setText("S'il y a un boîtier à cette adresse, il a déjà un téléphone. Sur celui-ci : Réglages, Appareils de la maison, «\u00a0Ajouter un téléphone\u00a0». Puis scanne son QR code.");
@@ -133,6 +140,53 @@ public class MaisonActivity extends Ecran {
             c.addView(note("Il a déjà un téléphone. Sur celui-ci : Réglages, Appareils de la maison, «\u00a0Ajouter un téléphone\u00a0». Puis scanne son QR code."));
             c.addView(pilule("Scanner un QR code", R.color.marque, R.color.surMarque, 17, () -> startActivity(new Intent(this, ScannerActivity.class))), large(10));
         }
+    }
+
+    /** principal : le boîtier principal répond, il n'y a rien à remplacer. */
+    private void montrerSecond(Sauvegarde.Second s, String x, boolean principal) {
+        if (occupe || isDestroyed()) return;
+        etat.setText("Boîtier trouvé");
+        LinearLayout c = cartes.get(x);
+        if (c == null) {
+            c = colonne();
+            c.setBackground(forme(this, getColor(R.color.carte), 22));
+            c.setPadding(dp(16), dp(14), dp(16), dp(14));
+            liste.addView(c, large(8));
+            cartes.put(x, c);
+        }
+        c.removeAllViews();
+        c.addView(texte(s.nom, 19, R.color.encre, true));
+        if (principal) {
+            c.addView(note("Il fait partie de ta maison, et prévient le boîtier principal."));
+            return;
+        }
+        c.addView(note("Il fait partie de ta maison, mais le boîtier principal ne répond pas. S'il est en panne, celui-ci peut prendre sa place."));
+        c.addView(pilule("En faire le boîtier principal", R.color.marque, R.color.surMarque, 17, () -> new AlertDialog.Builder(this).setTitle("« " + s.nom + " » devient le principal ?")
+                .setMessage("Ta sauvegarde du " + s.maison.quand() + " y sera remise. Les autres téléphones et boîtiers n'ont rien à refaire.\n\nL'ancien boîtier principal ne servira plus : débranche-le d'abord.")
+                .setNegativeButton("Annuler", null).setPositiveButton("Continuer", (d, i) -> reprendre(s, x)).show()), large(10));
+    }
+
+    private void reprendre(Sauvegarde.Second s, String x) {
+        if (occupe) return;
+        occupe = true;
+        etat.setText("Un instant…");
+        new Thread(() -> {
+            String erreur = null;
+            try {
+                Maison.hote(Maison.SECOND, x);
+                s.maison.remettre(memoire, Maison.SECOND, s.secret);
+            } catch (Serveur.Refus e) {
+                erreur = e.getMessage();
+            } catch (IOException | RuntimeException e) {
+                erreur = "Le boîtier n'a pas répondu. Réessaie.";
+            }
+            String fin = erreur;
+            runOnUiThread(() -> {
+                occupe = false;
+                if (fin != null) etat.setText(fin);
+                else commencer();
+            });
+        }).start();
     }
 
     private void relier(Maison.Trouve t) {

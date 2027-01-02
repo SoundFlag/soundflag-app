@@ -70,6 +70,29 @@ final class Maison {
         return "SoundFlag-" + adresse.substring(DEBUT.length(), DEBUT.length() + 4).toUpperCase(java.util.Locale.ROOT);
     }
 
+    /** Un boîtier secondaire, le temps d'une mise en route : on ne connaît pas toujours son numéro, son secret suffit. */
+    static final String SECOND = DEBUT + "0000000000000000";
+
+    /** « # » : l'empreinte elle-même, lue dans une sauvegarde. Un jeton n'en contient jamais. */
+    private static String h(String secret) throws GeneralSecurityException {
+        return secret.startsWith("#") ? secret.substring(1) : hexa(sha(secret.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static byte[] cle(String h, String quoi) throws GeneralSecurityException {
+        Mac k = Mac.getInstance("HmacSHA256");
+        k.init(new SecretKeySpec(h.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return k.doFinal(quoi.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Ouvre la sauvegarde que ce téléphone a gardée, avec le jeton qu'il avait alors. */
+    static JSONObject ouvrirSauvegarde(String secret, String m) throws IOException {
+        try {
+            return new JSONObject(desceller(cle(h(secret), "soundflag sauvegarde 1"), "sauvegarde", m));
+        } catch (GeneralSecurityException | JSONException | IllegalArgumentException e) {
+            throw new IOException("Sauvegarde illisible", e);
+        }
+    }
+
     static String hote(String adresse) {
         return HOTES.get(adresse);
     }
@@ -107,7 +130,7 @@ final class Maison {
     /** Ce que le boîtier garde d'un secret. */
     static String empreinte(String secret) {
         try {
-            return hexa(sha(secret.getBytes(StandardCharsets.UTF_8)));
+            return h(secret);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }
@@ -261,6 +284,24 @@ final class Maison {
     /** Premier téléphone d'un boîtier neuf. Renvoie le jeton. Le secret n'est jamais envoyé : chacun le calcule de son côté. */
     static String reclamer(Trouve t, String nom) throws IOException {
         try {
+            return reclamer(t, "/api/nom", new JSONObject().put("nom", nom));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Un boîtier neuf devient un secondaire de la maison « adresse » : il prévient son boîtier principal, avec le jeton que celui-ci a donné. */
+    static void seconder(Trouve t, String adresse, String secret, String jeton) throws IOException {
+        String x = hote(adresse) == null ? "" : hote(adresse).replaceFirst("^http://", "");
+        try {
+            reclamer(t, "/api/second", new JSONObject().put("id", adresse.substring(DEBUT.length())).put("hote", x.matches("[0-9.]+:[0-9]+") ? x : "").put("jeton", jeton).put("g", generation(adresse, secret)));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String reclamer(Trouve t, String entree, JSONObject corps) throws IOException {
+        try {
             KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
             g.initialize(new ECGenParameterSpec("secp256r1"));
             KeyPair k = g.generateKeyPair();
@@ -279,7 +320,7 @@ final class Maison {
             byte[] cle = sha("soundflag premier 1".getBytes(StandardCharsets.UTF_8), a.generateSecret(), p, q);
             String jeton = desceller(cle, "jeton", r.getString("m"));
             hote(t.adresse, t.hote);
-            Serveur.demander(t.adresse, jeton, "POST", "/api/nom", new JSONObject().put("nom", nom)); // c'est cet appel qui nous fait entrer
+            Serveur.demander(t.adresse, jeton, "POST", entree, corps); // c'est cet appel qui nous fait entrer
             return jeton;
         } catch (GeneralSecurityException | JSONException | IllegalArgumentException e) {
             throw new IOException("Réponse illisible", e);
@@ -337,10 +378,8 @@ final class Maison {
         int lignes;
 
         Lettre(String adresse, String secret, String quoi, JSONObject c) throws GeneralSecurityException, JSONException {
-            String h = hexa(sha(secret.getBytes(StandardCharsets.UTF_8))), n = hexa(sha(("numero:" + h).getBytes(StandardCharsets.UTF_8))).substring(0, 16);
-            Mac k = Mac.getInstance("HmacSHA256");
-            k.init(new SecretKeySpec(h.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            cle = k.doFinal("soundflag coffre 1".getBytes(StandardCharsets.UTF_8));
+            String h = h(secret), n = hexa(sha(("numero:" + h).getBytes(StandardCharsets.UTF_8))).substring(0, 16);
+            cle = cle(h, "soundflag coffre 1");
             String s = SESSIONS.get(adresse);
             String m = sceller(cle, "demande:" + n, new JSONObject().put("s", s == null ? "" : s).put("q", quoi).put("c", c).put("r", Serveur.reseau())
                     .put("v", BuildConfig.VERSION_CODE).put("g", generation(adresse, secret)).put("h", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000).toString());

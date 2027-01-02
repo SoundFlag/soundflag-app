@@ -404,7 +404,7 @@ public class MaisonTest {
         toucher(g.get(), "Sauvegarder");
         attendre(() -> Sauvegarde.actuelle(m).date > date);
         toucher(g.get(), "Remettre une sauvegarde");
-        assertTrue(textes(dialogue().getWindow().getDecorView()).contains("Branche-le, puis touche"));
+        assertTrue(textes(dialogue().getWindow().getDecorView()).contains("Débranche l'ancien"));
         dialogue().dismiss();
         g.stop();
         for (Object v : c.getSharedPreferences("alerte", 0).getAll().values()) assertFalse("fermée", v.toString().contains("Cuisine") && v.toString().contains(adresse));
@@ -443,6 +443,96 @@ public class MaisonTest {
         service.destroy();
     }
 
+    /** Une activité de mise en route, arrivée au choix du Wi-Fi du boîtier. */
+    private MiseEnRouteActivity jusquAuWifi(Intent i) throws Exception {
+        Maison.portail = hote();
+        MiseEnRouteActivity a = Robolectric.buildActivity(MiseEnRouteActivity.class, i).setup().get();
+        toucher(a, "Trouver le boîtier");
+        attendre(() -> textes(a).contains("Recherche du boîtier"));
+        a.connecte();
+        attendre(() -> textes(a).contains("Maison:Léa"));
+        return a;
+    }
+
+    /** Un boîtier de plus, puis un autre déjà sur le Wi-Fi ; l'un perd son Wi-Fi ; et le principal tombe en panne. */
+    @Test(timeout = 180000)
+    public void plusieursBoitiers() throws Exception {
+        relier();
+        ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class).create().startCommand(0, 1);
+        attendre(() -> EcouteService.BIEN.equals(EcouteService.etat) && m.gerant());
+        String adresse = m.adresse(), jeton = m.jeton();
+        java.util.List<Process> tous = new java.util.ArrayList<>(java.util.List.of(boitier));
+        Serveur.demander(hote(), null, "POST", "/api/boitier", new JSONObject().put("nom", "Salon")); // son programme d'écoute
+        try {
+            ActivityController<GererActivity> g = Robolectric.buildActivity(GererActivity.class).setup();
+            attendre(() -> textes(g.get()).contains("Ajouter un autre boîtier"));
+            assertFalse(textes(g.get()).contains("Boîtier principal"));
+            toucher(g.get(), "Ajouter un autre boîtier");
+            trouver(dialogue().getWindow().getDecorView(), EditText.class, "Chambre").setText("Atelier");
+            confirmer("Continuer");
+            Intent i = shadowOf(g.get()).getNextStartedActivity();
+            assertEquals("Atelier", i.getStringExtra(MiseEnRouteActivity.NOM));
+
+            wifi = true;
+            base = File.createTempFile("maison", ".db");
+            lancer(programme);
+            tous.add(boitier);
+            String atelier = hote();
+            MiseEnRouteActivity a = jusquAuWifi(i);
+            toucher(a, "Maison:Léa");
+            champ(a).setText("bon mot de passe");
+            toucher(a, "Relier le boîtier");
+            attendre(() -> lire().contains("\"actif\":\"soundflag-maison\""));
+            Maison.portail = "http://10.42.0.1:8080";
+            a.essayer(atelier);
+            attendre(() -> textes(a).contains("« Atelier » fait partie de la maison"));
+            assertEquals("ce téléphone garde son boîtier", adresse + jeton, m.adresse() + m.jeton());
+
+            // Le même, qui a perdu son Wi-Fi : reconnu grâce à la sauvegarde.
+            attendre(() -> { try { return Sauvegarde.actuelle(m) != null && Maison.ouvrirSauvegarde(jeton, Sauvegarde.actuelle(m).contenu).toString().contains("Atelier"); } catch (java.io.IOException e) { return false; } });
+            jusquAuWifi(new Intent()).finish();
+            assertEquals(adresse + jeton, m.adresse() + m.jeton());
+
+            base = File.createTempFile("maison", ".db");
+            lancer(programme);
+            tous.add(boitier);
+            Maison.portail = "http://10.42.0.1:8080";
+            MiseEnRouteActivity b = Robolectric.buildActivity(MiseEnRouteActivity.class, new Intent().putExtra(MiseEnRouteActivity.NOM, "Bureau")).setup().get();
+            toucher(b, "Il est déjà sur mon Wi-Fi");
+            attendre(() -> textes(b).contains("Recherche du boîtier"));
+            b.dejaLa(hote());
+            attendre(() -> textes(b).contains("« Bureau » fait partie de la maison"));
+            g.pause().stop().start().resume();
+            attendre(() -> textes(g.get()).contains("Atelier") && textes(g.get()).contains("Bureau") && textes(g.get()).contains("Boîtier principal"));
+            g.pause().stop();
+
+            attendre(() -> { try { return Maison.ouvrirSauvegarde(jeton, Sauvegarde.actuelle(m).contenu).toString().contains("Bureau"); } catch (java.io.IOException e) { return false; } });
+            Activity x = Robolectric.buildActivity(MaisonActivity.class).setup().get();
+            EditText h = trouver(x.getWindow().getDecorView(), EditText.class, "192.168.1.20:8080");
+            h.setText(atelier.substring(7));
+            toucher(x, "Essayer cette adresse");
+            attendre(() -> textes(x).contains("prévient le boîtier principal"));
+            assertFalse("le principal répond", textes(x).contains("En faire le boîtier principal"));
+            tous.get(0).destroy();
+            tous.get(0).waitFor();
+            toucher(x, "Essayer cette adresse");
+            attendre(() -> textes(x).contains("En faire le boîtier principal"));
+            toucher(x, "En faire le boîtier principal");
+            confirmer("Continuer");
+            attendre(x::isFinishing);
+            service.startCommand(0, 2);
+            attendre(() -> EcouteService.BIEN.equals(EcouteService.etat));
+            assertEquals(adresse + jeton, m.adresse() + m.jeton());
+            assertEquals(1, Maison.generation(adresse, jeton));
+            String l = maison().getJSONArray("appareils").toString();
+            assertTrue(l, l.contains("Atelier") && l.contains("Bureau") && !l.contains("Salon"));
+        } finally {
+            Maison.portail = "http://10.42.0.1:8080";
+            service.destroy();
+            for (Process p : tous) { p.destroy(); p.waitFor(); }
+        }
+    }
+
     /** Un boîtier qui n'est pas neuf refuse, et ce téléphone garde le sien. */
     @Test(timeout = 60000)
     public void sauvegardeRefusee() throws Exception {
@@ -460,7 +550,7 @@ public class MaisonTest {
         assertEquals(neuve, m.adresse());
         android.app.Dialog avant = dialogue();
         confirmer("Remettre");
-        attendre(() -> dialogue() != avant && textes(dialogue().getWindow().getDecorView()).contains("d'autres téléphones"));
+        attendre(() -> dialogue() != avant && textes(dialogue().getWindow().getDecorView()).contains("d'autres appareils"));
         assertEquals("elle reste pour plus tard", 1, Sauvegarde.autres(m).size());
     }
 

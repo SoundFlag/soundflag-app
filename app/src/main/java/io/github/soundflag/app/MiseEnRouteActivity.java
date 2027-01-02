@@ -21,8 +21,10 @@ import org.json.JSONObject;
 /**
  * Mise en route d'un boîtier neuf : ce téléphone rejoint le Wi-Fi « SoundFlag-XXXX » du boîtier, devient celui qui le gère,
  * et lui donne le Wi-Fi de la maison. Tout est chiffré, mot de passe compris, et rien n'est gardé ici.
+ * Avec NOM : un boîtier de plus pour la maison déjà reliée. Il ne devient pas celui de ce téléphone, il prévient le premier.
  */
 public class MiseEnRouteActivity extends Ecran {
+    static final String NOM = "nom";
     private static final int ATTENTE = 60_000;
     /** Le boîtier essaie 45 s, puis rouvre son Wi-Fi. */
     static long duree = 90_000;
@@ -35,13 +37,20 @@ public class MiseEnRouteActivity extends Ecran {
     private int tour;
     /** Proposer une sauvegarde : une fois, pas à chaque « Actualiser ». */
     private boolean propose;
+    /** Nom du boîtier à ajouter, ou null. */
+    private String nouveau;
+    /** Pour parler à un secondaire : son jeton, ou son empreinte prise dans la sauvegarde. null : le boîtier de ce téléphone. */
+    private String secret;
+    private long numero;
+    private boolean pose, sansPrincipal;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Serveur.reseaux = reseaux = getSystemService(ConnectivityManager.class);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        entete("Mettre en route", true);
+        nouveau = getIntent().getStringExtra(NOM);
+        entete(nouveau == null ? "Mettre en route" : "Ajouter « " + nouveau + " »", true);
         etape = colonne();
         page.addView(etape);
         debut(null);
@@ -53,6 +62,36 @@ public class MiseEnRouteActivity extends Ecran {
         h.removeCallbacksAndMessages(null);
         if (recherche != null) recherche.arreter();
         quitter();
+        if (isFinishing() && numero != 0 && !pose) { // abandonné : le boîtier principal ne l'attend plus
+            String a = memoire.adresse(), j = memoire.jeton();
+            long n = numero;
+            new Thread(() -> {
+                try {
+                    Serveur.demander(a, j, "POST", "/api/maison/retirer", new JSONObject().put("id", n));
+                } catch (IOException | JSONException | RuntimeException e) {
+                    // il l'oubliera tout seul au bout d'un jour
+                }
+            }).start();
+        }
+    }
+
+    private String secret() {
+        return secret != null ? secret : memoire.jeton();
+    }
+
+    /** Le principal donne au nouveau boîtier de quoi lui parler. Avant de rejoindre le Wi-Fi « SoundFlag » : après, on ne le joint plus. */
+    private void preparer(Runnable suite) {
+        if (nouveau == null || secret != null) {
+            suite.run();
+            return;
+        }
+        nouvelle("Un instant…", null);
+        travailler(() -> {
+            JSONObject o = Serveur.demander(memoire.adresse(), memoire.jeton(), "POST", "/api/maison/boitier", new JSONObject().put("nom", nouveau));
+            numero = o.getLong("id");
+            secret = o.getString("jeton");
+            return suite;
+        }, this::debut);
     }
 
     private void nouvelle(String titre, String detail) {
@@ -66,7 +105,8 @@ public class MiseEnRouteActivity extends Ecran {
 
     private void debut(String probleme) {
         nouvelle(probleme == null ? "1. Branche le boîtier" : probleme, "Branche-le au courant et attends 2 minutes. Puis touche le bouton : Android te montrera « SoundFlag ». Choisis-le.");
-        etape.addView(pilule("Trouver le boîtier", R.color.marque, R.color.surMarque, 18, this::rejoindre), large(14));
+        etape.addView(pilule("Trouver le boîtier", R.color.marque, R.color.surMarque, 18, () -> preparer(this::rejoindre)), large(14));
+        if (nouveau != null) etape.addView(pilule("Il est déjà sur mon Wi-Fi", R.color.creux, R.color.encre, 17, () -> preparer(this::dejaLa)), large(8));
         etape.addView(note("Rien n'apparaît ? Approche-toi du boîtier, et vérifie que le Wi-Fi et la localisation du téléphone sont allumés."), large(10));
     }
 
@@ -134,15 +174,81 @@ public class MiseEnRouteActivity extends Ecran {
         }).start();
     }
 
+    /** Un boîtier neuf, déjà sur le Wi-Fi de la maison. */
+    private void dejaLa() {
+        nouvelle("Recherche du boîtier…", null);
+        int moi = tour;
+        recherche = new Recherche(this, 15_000, (x, a) -> dejaLa(x));
+        h.postDelayed(() -> {
+            if (moi == tour) debut("Pas de boîtier neuf sur ce Wi-Fi");
+        }, 20_000);
+    }
+
+    void dejaLa(String hote) {
+        int moi = tour;
+        new Thread(() -> {
+            try {
+                if (!seconder(hote).isEmpty()) return;
+            } catch (IOException | RuntimeException e) {
+                return; // pas celui-là
+            }
+            h.post(() -> {
+                if (moi != tour || isDestroyed()) return;
+                adresse = Maison.SECOND;
+                choisi = "ton Wi-Fi";
+                attendre();
+                essayer(hote);
+            });
+        }).start();
+    }
+
+    /** Fait du boîtier neuf à cet hôte un secondaire. Vide si c'est fait, ou si ça l'était déjà ; sinon, son état. */
+    private synchronized String seconder(String hote) throws IOException {
+        if (Maison.estA(hote, Maison.SECOND, secret)) return "";
+        if (pose) return "pris";
+        Maison.Trouve t;
+        try {
+            t = Maison.saluer(hote);
+        } catch (Maison.Muet e) {
+            return "pris";
+        }
+        if (!t.etat.equals("neuf")) return t.etat;
+        try {
+            Maison.seconder(t, memoire.adresse(), memoire.jeton(), secret);
+        } catch (Serveur.Refus e) {
+            throw e;
+        } catch (IOException e) { // réponse perdue en route ?
+            if (!Maison.estA(hote, Maison.SECOND, secret)) throw e;
+        }
+        pose = true;
+        return "";
+    }
+
+    private Runnable pasLui(String etat) {
+        return () -> {
+            quitter();
+            debut(etat.equals("attente") ? "Débranche le boîtier, puis rebranche-le" : "Ce boîtier est géré par un autre téléphone");
+        };
+    }
+
     /** Sur le Wi-Fi du boîtier. */
     void connecte() {
         nouvelle("Connexion au boîtier…", null);
         String nom = memoire.nom();
         travailler(() -> {
             String a = memoire.adresse();
-            if (Maison.est(a) && memoire.jeton() != null && Maison.estA(Maison.portail, a, memoire.jeton())) {
+            if (nouveau != null) {
+                String etat = seconder(Maison.portail);
+                if (!etat.isEmpty()) return pasLui(etat);
+                Maison.hote(Maison.SECOND, Maison.portail);
+                adresse = Maison.SECOND;
+                propose = true;
+            } else if (secret != null && Maison.estA(Maison.portail, Maison.SECOND, secret)) {
+                Maison.hote(Maison.SECOND, Maison.portail);
+            } else if (Maison.est(a) && memoire.jeton() != null && Maison.estA(Maison.portail, a, memoire.jeton())) {
                 Maison.hote(a, Maison.portail);
                 adresse = a;
+                secret = null;
             } else {
                 Maison.Trouve t;
                 try {
@@ -150,21 +256,24 @@ public class MiseEnRouteActivity extends Ecran {
                 } catch (Maison.Muet e) {
                     t = null;
                 }
-                if (t == null || !t.etat.equals("neuf")) {
-                    String quoi = t != null && t.etat.equals("attente") ? "Débranche le boîtier, puis rebranche-le" : "Ce boîtier est géré par un autre téléphone";
-                    return () -> {
-                        quitter();
-                        debut(quoi);
-                    };
+                Sauvegarde.Second s = t == null ? Sauvegarde.second(memoire, Maison.portail) : null;
+                if (s != null) { // un secondaire de la maison, qui a perdu son Wi-Fi
+                    secret = s.secret;
+                    adresse = Maison.SECOND;
+                    Maison.hote(adresse, Maison.portail);
+                    propose = true;
+                } else {
+                    if (t == null || !t.etat.equals("neuf")) return pasLui(t == null ? "pris" : t.etat);
+                    memoire.relier(t.adresse, Maison.reclamer(t, nom));
+                    adresse = t.adresse;
+                    secret = null;
                 }
-                memoire.relier(t.adresse, Maison.reclamer(t, nom));
-                adresse = t.adresse;
             }
             if (!propose) return () -> {
                 propose = true;
                 Sauvegarde.proposer(this, this::connecte);
             };
-            JSONObject o = Serveur.demander(adresse, memoire.jeton(), "GET", "/api/maison/wifi", null);
+            JSONObject o = Serveur.demander(adresse, secret(), "GET", "/api/maison/wifi", null);
             return () -> choix(o.optJSONArray("liste"), o.isNull("erreur") ? null : o.optString("erreur"));
         }, e -> {
             quitter();
@@ -209,7 +318,7 @@ public class MiseEnRouteActivity extends Ecran {
         nouvelle("Envoi…", null);
         choisi = ssid;
         travailler(() -> {
-            Serveur.demander(adresse, memoire.jeton(), "POST", "/api/maison/wifi", new JSONObject().put("nom", ssid).put("cle", cle));
+            Serveur.demander(adresse, secret(), "POST", "/api/maison/wifi", new JSONObject().put("nom", ssid).put("cle", cle));
             return () -> {
                 quitter();
                 attendre();
@@ -246,14 +355,26 @@ public class MiseEnRouteActivity extends Ecran {
         int moi = tour;
         new Thread(() -> {
             try {
-                if (hote.equals(Maison.portail) || !Maison.estA(hote, adresse, memoire.jeton())) return;
+                if (hote.equals(Maison.portail) || !Maison.estA(hote, adresse, secret())) return;
                 Maison.hote(adresse, hote);
-                Serveur.demander(adresse, memoire.jeton(), "GET", "/api/maison", null);
+                JSONObject o = Serveur.demander(adresse, secret(), "GET", "/api/maison", null);
+                if (nouveau != null && !o.optBoolean("relie")) { // il lui faut quelques secondes pour trouver le principal
+                    sansPrincipal = true;
+                    h.postDelayed(() -> {
+                        if (moi == tour) essayer(hote);
+                    }, 2000);
+                    return;
+                }
             } catch (IOException | RuntimeException e) {
                 return; // on cherche encore
             }
             h.post(() -> {
                 if (moi != tour || isDestroyed()) return;
+                if (secret != null) {
+                    nouvelle("✅ C'est prêt", nouveau == null ? "Ce boîtier est sur ton Wi-Fi, et prévient de nouveau la maison." : "« " + nouveau + " » fait partie de la maison. Quand il entend un son, tous les téléphones sont prévenus.");
+                    etape.addView(pilule("Terminer", R.color.marque, R.color.surMarque, 18, this::finish), large(14));
+                    return;
+                }
                 memoire.retenirHote();
                 nouvelle("✅ C'est prêt", "Le boîtier est sur ton Wi-Fi. Avec un micro, il écoute la maison. Sans micro, il relie les téléphones : choisis lequel écoute dans « Qui écoute ? ».");
                 etape.addView(pilule("Continuer", R.color.marque, R.color.surMarque, 18, this::commencer), large(14));
@@ -262,6 +383,12 @@ public class MiseEnRouteActivity extends Ecran {
     }
 
     private void perdu() {
+        if (sansPrincipal) {
+            sansPrincipal = false;
+            nouvelle("Il ne trouve pas le boîtier principal", "« " + nouveau + " » est bien sur ton Wi-Fi. Vérifie que le boîtier principal est allumé, et sur le même Wi-Fi. Évite le Wi-Fi « invité ».");
+            etape.addView(pilule("Chercher encore", R.color.marque, R.color.surMarque, 18, this::attendre), large(14));
+            return;
+        }
         nouvelle("Le boîtier n'est pas sur ce Wi-Fi", "Ce téléphone est-il bien sur « " + choisi + " » ? Sinon, change de Wi-Fi et cherche encore. Si oui, le mot de passe était peut-être faux : recommence.");
         etape.addView(pilule("Recommencer", R.color.marque, R.color.surMarque, 18, this::rejoindre), large(14));
         etape.addView(pilule("Chercher encore", R.color.creux, R.color.encre, 17, this::attendre), large(8));

@@ -82,6 +82,32 @@ final class Sauvegarde {
         return l;
     }
 
+    /** Un boîtier secondaire de cette maison. Seul un téléphone qui gère a de quoi lui parler : c'est écrit dans sa sauvegarde. */
+    static final class Second {
+        final Sauvegarde maison;
+        final String nom, secret;
+
+        Second(Sauvegarde maison, String nom, String secret) {
+            this.maison = maison;
+            this.nom = nom;
+            this.secret = secret;
+        }
+    }
+
+    /** Le boîtier à cet hôte est-il un secondaire d'une maison que ce téléphone gère ? null sinon. Hors du fil principal. */
+    static Second second(Memoire m, String hote) {
+        for (Sauvegarde s : toutes(m)) try {
+            JSONArray l = Maison.ouvrirSauvegarde(s.jeton, s.contenu).getJSONArray("appareils");
+            for (int i = 0; i < l.length(); i++) {
+                JSONObject x = l.getJSONObject(i);
+                if (x.optBoolean("distant") && Maison.estA(hote, Maison.SECOND, "#" + x.getString("h"))) return new Second(s, x.getString("nom"), "#" + x.getString("h"));
+            }
+        } catch (IOException | JSONException e) {
+            // illisible : on regarde les autres
+        }
+        return null;
+    }
+
     /** Demande au boîtier sa sauvegarde du moment. Hors du fil principal. Un boîtier trop ancien répond par un refus, 404. */
     static void prendre(Memoire m, String adresse, String jeton) throws IOException {
         JSONObject o = Serveur.demander(adresse, jeton, "GET", "/api/maison/sauvegarde", null);
@@ -103,7 +129,12 @@ final class Sauvegarde {
      * et ce téléphone sa place d'avant. Hors du fil principal.
      */
     void remettre(Memoire m) throws IOException {
-        String neuf = m.adresse(), provisoire = m.jeton(), hote = Maison.hote(neuf);
+        remettre(m, m.adresse(), m.jeton());
+    }
+
+    /** Sur le boîtier « neuf », joint avec le secret « provisoire ». */
+    void remettre(Memoire m, String neuf, String provisoire) throws IOException {
+        String hote = Maison.hote(neuf);
         long g = generation;
         try {
             JSONObject corps = new JSONObject().put("sauvegarde", contenu).put("h", Maison.empreinte(jeton)).put("g", generation);

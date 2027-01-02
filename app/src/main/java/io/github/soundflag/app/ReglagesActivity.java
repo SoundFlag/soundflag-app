@@ -180,10 +180,10 @@ public class ReglagesActivity extends Ecran {
             if (memoire.gerant()) c.addView(pilule("Gérer la maison", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, GererActivity.class))), large(8));
             if (memoire.serveurRecent()) c.addView(pilule("Ajouter un téléphone", R.color.marque, R.color.surMarque, 17, () -> startActivity(new Intent(this, AjouterActivity.class))), large(8));
             if (maison && !EcouteService.BIEN.equals(EcouteService.etat)) {
-                c.addView(note("Le boîtier a été remis à zéro, ou sa carte réécrite ? Il faut le relier à nouveau."), large(12));
+                c.addView(note("Le boîtier est en panne, remplacé ou remis à zéro ? Branche le nouveau, puis touche ce bouton. Ta sauvegarde te sera proposée."), large(12));
                 c.addView(pilule("Relier à nouveau", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, MaisonActivity.class))), large(6));
             }
-            c.addView(pilule("Déconnecter ce téléphone", R.color.creux, R.color.danger, 17, () -> new AlertDialog.Builder(this).setMessage((memoire.ecouteIci() ? "Ce téléphone ne recevra plus les alertes des autres. Il continuera d'écouter seul." : "Ce téléphone ne recevra plus aucune alerte.") + (memoire.gerant() ? "\n\nIl oubliera aussi la sauvegarde de ce boîtier. Pour passer à un autre boîtier, ne déconnecte pas : touche plutôt « Ajouter un boîtier »." : ""))
+            c.addView(pilule("Déconnecter ce téléphone", R.color.creux, R.color.danger, 17, () -> new AlertDialog.Builder(this).setMessage((memoire.ecouteIci() ? "Ce téléphone ne recevra plus les alertes des autres. Il continuera d'écouter seul." : "Ce téléphone ne recevra plus aucune alerte.") + (memoire.gerant() ? "\n\nIl oubliera aussi la sauvegarde de ce boîtier. Pour passer à un autre boîtier, ne déconnecte pas : débranche l'ancien, puis reviens ici." : ""))
                 .setPositiveButton("Déconnecter", (d, i) -> deconnecter()).setNegativeButton("Annuler", null).show()), large(12));
         }
     }

@@ -40,6 +40,7 @@ Tout est expliqué pas à pas dans le mode d'emploi du boîtier :
 
 - [Ce qu'il faut, et l'installer en 3 étapes](https://github.com/SoundFlag/soundflag-box#installer-en-3-étapes)
 - [Ajouter un autre téléphone](https://github.com/SoundFlag/soundflag-box#ajouter-un-autre-téléphone)
+- [Ajouter un autre boîtier, pour une autre pièce](https://github.com/SoundFlag/soundflag-box#ajouter-un-autre-boîtier)
 - [Être prévenu hors de la maison, avec un relais](https://github.com/SoundFlag/soundflag-box#relais-pour-être-prévenu-dehors)
 - [Un souci ? Questions et réponses](https://github.com/SoundFlag/soundflag-box#questions)
 
@@ -58,6 +59,7 @@ Tout est expliqué pas à pas dans le mode d'emploi du boîtier :
 - **Maison ou dehors** : loin de la maison, un son ordinaire arrive en simple notification. Une alarme sonne toujours. Dans le doute, l'alerte est complète.
 - **Ajouter un téléphone** : un QR code sur un téléphone déjà relié, puis un accord dans « Gérer la maison ».
 - **Une sauvegarde du boîtier**, sur les téléphones qui gèrent la maison : elle se fait toute seule, et se remet sur un autre boîtier en cas de panne. Les autres téléphones n'ont rien à refaire.
+- **Plusieurs boîtiers**, un par pièce si tu veux : l'alerte dit lequel a entendu. On les ajoute depuis le téléphone, et si le principal tombe en panne, un autre peut prendre sa place.
 - **Pas de silence trompeur** : l'appli prévient si le micro, un appareil ou le boîtier ne répond plus.
 - **Mises à jour** : l'appli prévient quand une nouvelle version existe, et dit ce qui change. Rien ne s'installe tout seul.
 - **Lisible** : gros textes, contrastes forts, mode sombre, et l'appli suit la taille de texte du téléphone.

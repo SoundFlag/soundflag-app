@@ -23,6 +23,8 @@ public class GererActivity extends Ecran {
     private LinearLayout demandes, appareils, dehors, sauvegarde, boitier;
     /** Version du boîtier publiée. null : pas encore su. */
     private MajBoitier maj;
+    /** Plusieurs boîtiers : celui auquel on est relié est le principal. */
+    private boolean secondaires;
     private static final int RELAIS_NEUF = 1, RELAIS_CHANGE = 2;
     private boolean chercheRatee;
     /** Pendant une mise à jour, le boîtier redémarre : jusqu'à cette heure, son silence est normal. */
@@ -165,6 +167,8 @@ public class GererActivity extends Ecran {
             gerants += l.getJSONObject(i).optInt("gerant");
         }
         if (telephones > 1 && gerants < 2) appareils.addView(note(droits ? "⚠️ Un seul téléphone gère la maison. S'il est perdu, tu seras bloqué : touche « Modifier » sur un autre pour lui donner les droits." : "Un seul téléphone gère la maison. Pour en ajouter un deuxième, il faut une carte de boîtier plus récente."));
+        secondaires = false;
+        for (int i = 0; i < l.length(); i++) secondaires |= l.getJSONObject(i).optInt("distant") == 1;
         for (int i = 0; i < l.length(); i++) {
             JSONObject x = l.getJSONObject(i);
             LinearLayout r = ligne(), mots = colonne();
@@ -175,12 +179,25 @@ public class GererActivity extends Ecran {
             r.setPadding(0, dp(6), 0, dp(6));
             appareils.addView(r);
         }
+        if (o.optBoolean("plusieurs")) appareils.addView(pilule("Ajouter un autre boîtier", R.color.creux, R.color.encre, 17, this::ajouter), large(8)); // absent : boîtier trop ancien
         dehors.removeAllViews();
         if (o.has("relais")) montrerRelais(o.optJSONObject("relais")); // absent : boîtier d'avant les relais
         sauvegarde.removeAllViews();
         montrerSauvegarde(s, o.has("sauvegarde"), telephones == 1);
         boitier.removeAllViews();
         montrerBoitier(o.optJSONObject("boitier"));
+    }
+
+    /** Un boîtier de plus, pour une autre pièce. */
+    private void ajouter() {
+        LinearLayout c = colonne();
+        c.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText nom = champ(c, "Nom du boîtier", "Chambre", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        c.addView(note("Il écoute une autre pièce, et prévient les mêmes téléphones. L'alerte dit quel boîtier a entendu.\n\nIl lui faut un micro et la même carte que le premier."));
+        new AlertDialog.Builder(this).setTitle("Ajouter un autre boîtier").setView(c).setNegativeButton("Annuler", null).setPositiveButton("Continuer", (d, i) -> {
+            String n = nom.getText().toString().trim();
+            startActivity(new Intent(this, MiseEnRouteActivity.class).putExtra(MiseEnRouteActivity.NOM, n.isEmpty() ? "Autre boîtier" : n));
+        }).show();
     }
 
     /** Celle du boîtier. En retard sur ses réglages : ce téléphone la reprend. etat : vide pour un boîtier qui ne sait pas en faire. */
@@ -229,8 +246,8 @@ public class GererActivity extends Ecran {
         c.addView(pilule("Remettre une sauvegarde", R.color.creux, R.color.encre, 17, () -> {
             if (seul && !Sauvegarde.autres(memoire).isEmpty()) Sauvegarde.proposer(this, this::commencer);
             else new AlertDialog.Builder(this).setTitle("Remettre une sauvegarde")
-                    .setMessage("Une sauvegarde se remet sur un boîtier neuf. Branche-le, puis touche « Ajouter un boîtier » : ce téléphone te la proposera.\n\nLes autres téléphones n'auront rien à refaire.")
-                    .setNegativeButton("Plus tard", null).setPositiveButton("Ajouter un boîtier", (d, i) -> startActivity(new Intent(this, MaisonActivity.class))).show();
+                    .setMessage("Une sauvegarde se remet sur un boîtier neuf. Débranche l'ancien, branche le nouveau, puis touche « Changer de boîtier » : ce téléphone te la proposera.\n\nLes autres téléphones n'auront rien à refaire.")
+                    .setNegativeButton("Plus tard", null).setPositiveButton("Changer de boîtier", (d, i) -> startActivity(new Intent(this, MaisonActivity.class))).show();
         }), large(8));
     }
 
@@ -355,7 +372,7 @@ public class GererActivity extends Ecran {
     private String etatDe(JSONObject x, long moi) {
         boolean boitier = "boitier".equals(x.optString("genre")), ecoute = boitier || x.optInt("ecoute") == 1;
         String e = x.optInt("passif") == 1 ? "Sans micro, relie les téléphones" : !ecoute ? "Reçoit les alertes" : x.isNull("vu") ? "Pas encore démarré" : x.optInt("absent") == 1 ? "⚠️ Ne répond plus" : x.optInt("micro") == 0 ? "⚠️ Micro en panne" : "Écoute";
-        return (x.optLong("id") == moi ? "Ce téléphone · " : boitier ? "Boîtier · " : "") + (x.optInt("gerant") == 1 ? "Gère la maison · " : "") + (!boitier && x.has("appli") && x.optInt("appli") < voulue ? "⚠️ Appli trop ancienne · " : "") + e;
+        return (x.optLong("id") == moi ? "Ce téléphone · " : boitier ? secondaires && x.optInt("distant") == 0 ? "Boîtier principal · " : "Boîtier · " : "") + (x.optInt("gerant") == 1 ? "Gère la maison · " : "") + (!boitier && x.has("appli") && x.optInt("appli") < voulue ? "⚠️ Appli trop ancienne · " : "") + e;
     }
 
     private void modifier(JSONObject x, boolean moi) {
@@ -371,8 +388,9 @@ public class GererActivity extends Ecran {
                 throw new IllegalStateException(e);
             }
         });
-        if (!moi && !"boitier".equals(x.optString("genre"))) d.setNeutralButton("Retirer", (a, i) -> new AlertDialog.Builder(this)
-                .setMessage("Retirer « " + x.optString("nom") + " » ? Il ne recevra plus aucune alerte.").setNegativeButton("Annuler", null)
+        boolean loin = x.optInt("distant") == 1;
+        if (!moi && (loin || !"boitier".equals(x.optString("genre")))) d.setNeutralButton("Retirer", (a, i) -> new AlertDialog.Builder(this)
+                .setMessage("Retirer « " + x.optString("nom") + " » ? " + (loin ? "Il ne préviendra plus personne. Pour t'en resservir, débranche-le et rebranche-le." : "Il ne recevra plus aucune alerte.")).setNegativeButton("Annuler", null)
                 .setPositiveButton("Retirer", (a2, i2) -> agir("retirer", id(x))).show());
         AlertDialog fenetre = d.create();
         if (droits && !moi && !"boitier".equals(x.optString("genre"))) {
