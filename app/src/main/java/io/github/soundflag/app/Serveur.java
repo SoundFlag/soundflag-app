@@ -120,6 +120,15 @@ final class Serveur {
         }
     }
 
+    /** Ce téléphone a-t-il internet, d'après Android ? Dans le doute, oui. */
+    static boolean internet() {
+        android.net.ConnectivityManager r = reseaux;
+        if (r == null) return true;
+        android.net.Network n = r.getActiveNetwork();
+        android.net.NetworkCapabilities c = n == null ? null : r.getNetworkCapabilities(n);
+        return n != null && (c == null || c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED));
+    }
+
     /** Plusieurs essais en cas de coupure. null si tout va bien, sinon le problème. */
     static String envoyer(String adresse, String jeton, String chemin, JSONObject corps, Consumer<JSONObject> reussi) {
         for (int essai = 0; ; essai++) {

@@ -97,6 +97,7 @@ final class Memoire {
 
     void oublier() {
         relier(null, null);
+        p.edit().remove("recevoir").apply();
     }
 
     /** Ce téléphone écoute-t-il avec son micro ? Jamais sans que la personne l'ait demandé. */
@@ -178,7 +179,7 @@ final class Memoire {
         p.edit().putLong("pause-" + s.cle(), fin).apply();
     }
 
-    /** « Bébé qui pleure jusqu'à 15:30 », un par son en pause. */
+    /** « Bébé ou enfant jusqu'à 15:30 », un par son en pause. */
     List<String> pauses() {
         List<String> l = new ArrayList<>();
         for (Son s : Son.values()) if (pause(s) > 0) l.add(s.nom + " jusqu'à " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(pause(s))));
@@ -194,6 +195,11 @@ final class Memoire {
         c.set(Calendar.SECOND, 0);
         if (c.getTimeInMillis() <= System.currentTimeMillis()) c.add(Calendar.DATE, 1);
         return c.getTimeInMillis();
+    }
+
+    /** Ce téléphone prévient-il ? Non : il gère ou il écoute, sans rien montrer, même pour une alarme. Seul, sans boîtier, il prévient toujours. */
+    boolean recoit() {
+        return jeton() == null || lireOption("recevoir", true);
     }
 
     /** Ce téléphone suit-il cet appareil ? Une alarme passe toujours. */

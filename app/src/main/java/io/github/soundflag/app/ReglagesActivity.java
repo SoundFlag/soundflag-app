@@ -29,6 +29,7 @@ public class ReglagesActivity extends Ecran {
     private static final String[] MODES = {"Insiste", "Discret", "Rien"}; // ordre de Son.Mode
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Map<Partie, TextView> resumes = new EnumMap<>(Partie.class);
+    private LinearLayout reception;
     private Toast message;
     private Sirene apercu;
 
@@ -59,6 +60,7 @@ public class ReglagesActivity extends Ecran {
         entete(p == null ? "Réglages" : p.nom, true);
         if (p == null) {
             for (Partie x : Partie.values()) sujet(x);
+            if (memoire.jeton() != null) page.addView(reception = colonne());
             return;
         }
         switch (p) {
@@ -75,6 +77,29 @@ public class ReglagesActivity extends Ecran {
     protected void onResume() {
         super.onResume();
         resumes.forEach((p, t) -> t.setText(resume(p)));
+        if (reception != null) reception();
+    }
+
+    /** Un téléphone peut gérer la maison, ou écouter, sans prévenir lui-même. Jamais d'un seul geste. */
+    private void reception() {
+        reception.removeAllViews();
+        LinearLayout c = colonne();
+        c.setBackground(forme(this, getColor(R.color.carte), 22));
+        c.setPadding(dp(16), dp(12), dp(16), dp(14));
+        boolean oui = memoire.recoit();
+        c.addView(texte(oui ? "Ce téléphone reçoit les alertes" : "Ce téléphone ne reçoit aucune alerte", 17, R.color.encre, true));
+        c.addView(note(oui ? "Coupe-les s'il sert seulement à gérer la maison ou à écouter." : "Même une alarme ne préviendra pas ici. Les autres téléphones préviennent toujours."));
+        c.addView(oui ? pilule("Ne plus recevoir d'alerte", R.color.creux, R.color.danger, 17, () -> new AlertDialog.Builder(this).setTitle("Couper les alertes ici ?")
+                .setMessage("Ce téléphone ne préviendra plus de rien, à la maison comme dehors, même d'une alarme incendie.\n\nVérifie qu'un autre téléphone prévient bien. Rien ne change pour lui.")
+                .setNegativeButton("Annuler", null).setPositiveButton("Couper", (d, i) -> recevoir(false)).show())
+                : pilule("Recevoir à nouveau", R.color.marque, R.color.surMarque, 17, () -> recevoir(true)), large(8));
+        reception.addView(c, large(8));
+    }
+
+    private void recevoir(boolean oui) {
+        memoire.option("recevoir", oui);
+        EcouteService.lancer(this, EcouteService.RECEVOIR);
+        reception();
     }
 
     private void sujet(Partie p) {

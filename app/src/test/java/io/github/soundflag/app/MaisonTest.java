@@ -757,8 +757,13 @@ public class MaisonTest {
     }
 
     private void reseauChange() throws Exception {
-        new Thread(() -> { for (android.net.ConnectivityManager.NetworkCallback r : shadowOf(c.getSystemService(android.net.ConnectivityManager.class)).getNetworkCallbacks()) r.onAvailable(null); }).start();
+        reveiller();
         debloquer();
+    }
+
+    /** Sans rien demander au boîtier : il peut être débranché. */
+    private void reveiller() {
+        new Thread(() -> { for (android.net.ConnectivityManager.NetworkCallback r : shadowOf(c.getSystemService(android.net.ConnectivityManager.class)).getNetworkCallbacks()) r.onAvailable(null); }).start();
     }
 
     /** Ici, contrairement à Android, Java attend le prochain message avant de couper une connexion : on en provoque un. */
@@ -772,6 +777,60 @@ public class MaisonTest {
         android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
         for (int i : new int[] {-1, -2, -3}) if (d.getButton(i) != null && bouton.contentEquals(d.getButton(i).getText())) { d.getButton(i).performClick(); shadowOf(Looper.getMainLooper()).idle(); return; }
         fail(bouton);
+    }
+
+    /** Un téléphone qui gère sans être prévenu : même une alarme n'y sonne pas, et les autres le savent. */
+    @Test(timeout = 60000)
+    public void gererSansRecevoir() throws Exception {
+        relier();
+        ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class, new Intent()).create().startCommand(0, 1);
+        attendre(() -> EcouteService.BIEN.equals(EcouteService.etat) && m.gerant());
+        service.withIntent(new Intent().setAction(EcouteService.ESSAI).putExtra("cle", "sonnette")).startCommand(0, 2);
+        attendre(() -> EcouteService.actives.size() == 1);
+        while (shadowOf(RuntimeEnvironment.getApplication()).getNextStartedService() != null) { /* déjà traités */ }
+        ActivityController<ReglagesActivity> r = Robolectric.buildActivity(ReglagesActivity.class).setup();
+        assertTrue(textes(r.get()).contains("Ce téléphone reçoit les alertes"));
+        toucher(r.get(), "Ne plus recevoir d'alerte");
+        assertTrue("pas sans confirmer", m.recoit());
+        confirmer("Couper");
+        assertFalse(m.recoit());
+        assertTrue(textes(r.get()).contains("Ce téléphone ne reçoit aucune alerte"));
+        service.withIntent(shadowOf(RuntimeEnvironment.getApplication()).getNextStartedService()).startCommand(0, 3);
+        assertTrue("l'alerte en cours s'arrête ici", EcouteService.actives.isEmpty());
+        attendre(() -> { try { return maison().getJSONArray("appareils").toString().contains("\"muet\":1"); } catch (Exception e) { return false; } });
+        int n = m.historique().size();
+        for (String cle : new String[] {"alarme", "sonnette"}) Serveur.demander(m.adresse(), m.jeton(), "POST", "/api/essai", new JSONObject().put("cle", cle));
+        attendre(() -> m.historique().size() == n + 2);
+        assertTrue("dans l'historique seulement", EcouteService.actives.isEmpty());
+        assertNull(shadowOf(c.getSystemService(NotificationManager.class)).getNotification(2));
+        assertTrue(String.valueOf(shadowOf(c.getSystemService(NotificationManager.class)).getNotification(1).extras.getCharSequence("android.text")).contains("Ce téléphone ne reçoit aucune alerte"));
+        assertTrue("il gère toujours", m.gerant());
+        ActivityController<GererActivity> g = Robolectric.buildActivity(GererActivity.class).setup();
+        attendre(() -> textes(g.get()).contains("Ne reçoit pas les alertes") && textes(g.get()).contains("Aucun téléphone ne reçoit les alertes"));
+        Activity accueil = Robolectric.buildActivity(AccueilActivity.class).setup().get();
+        assertTrue(textes(accueil), textes(accueil).contains("Alertes coupées sur ce téléphone") && !textes(accueil).contains("te sera signalé"));
+        toucher(accueil, "Recevoir à nouveau");
+        assertTrue(m.recoit());
+        service.withIntent(new Intent().setAction(EcouteService.RECEVOIR)).startCommand(0, 4);
+        attendre(() -> !textes(g.get()).contains("Ne reçoit pas les alertes"));
+        Serveur.demander(m.adresse(), m.jeton(), "POST", "/api/essai", new JSONObject().put("cle", "alarme"));
+        attendre(() -> EcouteService.actives.size() == 1);
+        service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 5);
+        m.option("recevoir", false);
+        m.oublier();
+        assertTrue("seul, il prévient toujours", m.recoit());
+        g.stop();
+        service.destroy();
+    }
+
+    private final java.util.concurrent.atomic.AtomicInteger vus = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Ce qu'Android pense de son accès à internet. */
+    private void connecte(boolean internet) {
+        android.net.ConnectivityManager r = c.getSystemService(android.net.ConnectivityManager.class);
+        android.net.NetworkCapabilities k = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance();
+        if (internet) shadowOf(k).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        shadowOf(r).setNetworkCapabilities(r.getActiveNetwork(), k);
     }
 
     /** Relais ajouté après coup, départ de la maison, panne du relais, retour à la maison. */
@@ -814,10 +873,45 @@ public class MaisonTest {
         // Relais en panne : on le dit. Il revient : tout repart.
         relais.destroy();
         relais.waitFor();
-        attendre(() -> Fil.HORS.equals(EcouteService.etat));
+        connecte(true);
+        attendre(() -> Fil.RELAIS.equals(EcouteService.etat));
         accueil = Robolectric.buildActivity(AccueilActivity.class).setup().get();
-        assertTrue(textes(accueil), textes(accueil).contains("Tu ne recevras pas d'alerte."));
+        assertTrue(textes(accueil), textes(accueil).contains("Tu ne recevras pas d'alerte.") && textes(accueil).contains("Le relais ne répond pas"));
+        connecte(false);
+        attendre(() -> Fil.INTERNET.equals(EcouteService.etat));
+        connecte(true);
+
+        // Un tunnel encore debout devant un relais arrêté : c'est bien le relais, pas le boîtier.
+        try (java.net.ServerSocket tunnel = new java.net.ServerSocket(p)) {
+            Thread t = new Thread(() -> {
+                while (!tunnel.isClosed()) try (java.net.Socket x = tunnel.accept()) {
+                    x.getInputStream().read(new byte[8192]);
+                    x.getOutputStream().write("HTTP/1.1 503 Non\r\nContent-Type: text/html\r\nContent-Length: 2\r\nConnection: close\r\n\r\nno".getBytes());
+                    vus.incrementAndGet();
+                } catch (java.io.IOException e) { /* fini */ }
+            });
+            t.start();
+            reveiller();
+            attendre(() -> vus.get() > 0 && Fil.RELAIS.equals(EcouteService.etat));
+        }
         lancerRelais(p);
+        for (int i = 0; i < 40 && !EcouteService.BIEN.equals(EcouteService.etat); i++) { // le boîtier espace ses essais
+            reveiller();
+            for (int k = 0; k < 20; k++) { Thread.sleep(50); shadowOf(Looper.getMainLooper()).idle(); }
+        }
+        assertEquals(EcouteService.BIEN, EcouteService.etat);
+
+        // Le relais marche, le boîtier est débranché : on le dit aussi, puis par une notification si ça dure.
+        boitier.destroy();
+        boitier.waitFor();
+        attendre(() -> Fil.BOITIER.equals(EcouteService.etat));
+        accueil = Robolectric.buildActivity(AccueilActivity.class).setup().get();
+        assertTrue(textes(accueil), textes(accueil).contains("Le boîtier ne répond pas") && textes(accueil).contains("Vérifie qu'il est branché"));
+        shadowOf(Looper.getMainLooper()).idleFor(5, java.util.concurrent.TimeUnit.MINUTES);
+        assertTrue(shadowOf(c.getSystemService(NotificationManager.class)).getAllNotifications().stream().anyMatch(x -> String.valueOf(x.extras.get("android.title")).equals("⚠️ SoundFlag : le boîtier ne répond pas") && String.valueOf(x.extras.get("android.text")).contains("Les alertes n'arrivent plus ici")));
+        lancer(programme);
+        Thread.sleep(1500); // le temps qu'il rejoigne le relais
+        reveiller();
         attendre(() -> EcouteService.BIEN.equals(EcouteService.etat));
 
         // De retour, sans que le réseau change : en direct, tout seul. « Je suis dehors » s'éteint.

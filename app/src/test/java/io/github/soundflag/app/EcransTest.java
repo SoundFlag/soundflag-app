@@ -343,7 +343,7 @@ public class EcransTest {
         assertEquals("2 1 1", m.finesse(Son.BEBE) + " " + m.finesse(Son.CHIEN) + " " + m.finesse(Son.PORTE));
         attendre(() -> demandes.stream().anyMatch(d -> d.startsWith("/api/vivant") && d.contains("\"bebe\":2")));
         Activity fin = Robolectric.buildActivity(FinesseActivity.class).setup().get();
-        assertTrue(textes(fin), textes(fin).contains("Ce téléphone") && textes(fin).contains("Bébé qui pleure : un peu plus strict") && textes(fin).contains("Bob") && textes(fin).contains("Chien : très strict"));
+        assertTrue(textes(fin), textes(fin).contains("Ce téléphone") && textes(fin).contains("Bébé ou enfant : un peu plus strict") && textes(fin).contains("Bob") && textes(fin).contains("Chien : très strict"));
 
         // Écoute coupée : le serveur le sait, ce n'est pas une panne.
         m.option("ecoute-ici", false);
@@ -759,12 +759,12 @@ public class EcransTest {
         assertTrue("l'alerte s'arrête tout de suite", EcouteService.actives.isEmpty() && a.isFinishing());
 
         Activity f = Robolectric.buildActivity(FausseActivity.class, page).setup().get();
-        assertTrue(textes(f), textes(f).contains("Bébé qui pleure") && textes(f).contains("Attention : si c'était vraiment ce son"));
+        assertTrue(textes(f), textes(f).contains("Bébé ou enfant") && textes(f).contains("Attention : si c'était vraiment ce son"));
         bouton(f.findViewById(android.R.id.content), "1 heure").performClick();
         assertTrue(f.isFinishing() && m.pause(Son.BEBE) > 0);
         assertEquals("une pause ne change pas la détection", Detecteur.NORMAL, micro.finesse(Son.BEBE));
         service.withIntent(new Intent()).startCommand(0, 3);
-        assertTrue(notification(), notification().contains("En pause : Bébé qui pleure jusqu'à "));
+        assertTrue(notification(), notification().contains("En pause : Bébé ou enfant jusqu'à "));
         shadowOf(Looper.getMainLooper()).idleFor(5, java.util.concurrent.TimeUnit.SECONDS); // juste après une alerte, on n'écoute pas encore
         micro.entendu(Son.BEBE);
         shadowOf(Looper.getMainLooper()).idle();
@@ -797,7 +797,7 @@ public class EcransTest {
         assertTrue("un essai ne se corrige pas", Robolectric.buildActivity(FausseActivity.class, FausseActivity.pour(c, Message.locale(-6, Son.CHIEN, true))).create().get().isFinishing());
 
         Activity r = Robolectric.buildActivity(FinesseActivity.class).setup().get();
-        assertTrue(textes(r), textes(r).contains("Bébé qui pleure : un peu plus strict") && textes(r).contains("Alarme : normal"));
+        assertTrue(textes(r), textes(r).contains("Bébé ou enfant : un peu plus strict") && textes(r).contains("Alarme : normal"));
         bouton(r.findViewById(android.R.id.content), "Revenir à l'ancienne détection").performClick();
         assertEquals("0 1 1", m.finesse(Son.ALARME) + " " + m.finesse(Son.BEBE) + " " + m.finesse(Son.SONNETTE));
         assertEquals("l'écoute en cours le sait", 0, micro.finesse(Son.ALARME));

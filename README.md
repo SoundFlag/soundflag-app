@@ -46,11 +46,11 @@ Tout est expliqué pas à pas dans le mode d'emploi du boîtier :
 
 ## Ce qu'elle fait
 
-- **Sept sons** : alarme, sonnette, coups à la porte, bébé, verre cassé, téléphone, chien. Chacun a sa couleur et sa vibration.
+- **Sept sons** : alarme, sonnette, coups à la porte, bébé ou enfant, verre cassé, téléphone, chien. Chacun a sa couleur et sa vibration.
 - **Il ne se déclenche pas tout seul** : pendant une alerte et 4 secondes après, le téléphone ignore les autres sons. Pendant l'alerte, une alarme qui insiste passe encore, si la sonnerie ne la couvre pas.
 - **Moins de fausses alertes** : une alarme doit durer au moins 6 secondes, pour ne pas confondre avec un micro-ondes. « Fausse alerte » rend un son plus dur à déclencher, et une pause le fait taire un moment. Tout se règle son par son, et on peut revenir à l'alarme dès le premier bip.
 - **Sa propre sonnerie**, avec une version plus pressante pour l'alarme. Elle monte petit à petit, a son propre volume, et sonne même en silencieux. On peut la couper pour tout ou son par son, ou lui faire suivre le silencieux. Coupée, l'appli ne fait plus aucun bruit.
-- **Un choix pour chaque son** : alerte continue, simple notification ou rien. Le flash et la sonnerie se coupent aussi son par son. L'alarme ne peut pas être coupée.
+- **Un choix pour chaque son** : alerte continue, simple notification ou rien. Le flash et la sonnerie se coupent aussi son par son. L'alarme ne se coupe pas séparément.
 - **La nuit** : aux heures choisies, seuls les sons que tu as gardés préviennent. L'alarme prévient toujours.
 - **Qui écoute ?** : ce téléphone, les autres, les boîtiers. Tu choisis lesquels, et quels sons ce téléphone reconnaît.
 - **Une notification permanente** dit qui écoute, et prévient si personne n'écoute ou si la liaison est coupée.
@@ -58,6 +58,8 @@ Tout est expliqué pas à pas dans le mode d'emploi du boîtier :
 - **Plusieurs téléphones**, avec un boîtier : « J'ai vu » arrête aussi les autres, si tu es au même endroit que le son.
 - **Maison ou dehors** : loin de la maison, un son ordinaire arrive en simple notification. Une alarme sonne toujours. Dans le doute, l'alerte est complète.
 - **Ajouter un téléphone** : un QR code sur un téléphone déjà relié, puis un accord dans « Gérer la maison ».
+- **Gérer sans être prévenu** : un téléphone relié peut couper toutes ses alertes, même l'alarme, dans les réglages. Les autres continuent de prévenir.
+- **Savoir d'où vient une panne** : avec un relais, l'appli dit si c'est le boîtier, le relais ou l'internet du téléphone.
 - **Une sauvegarde du boîtier**, sur les téléphones qui gèrent la maison : elle se fait toute seule, et se remet sur un autre boîtier en cas de panne. Les autres téléphones n'ont rien à refaire.
 - **Plusieurs boîtiers**, un par pièce si tu veux : l'alerte dit lequel a entendu. On les ajoute depuis le téléphone, et si le principal tombe en panne, un autre peut prendre sa place.
 - **Pas de silence trompeur** : l'appli prévient si le micro, un appareil ou le boîtier ne répond plus.

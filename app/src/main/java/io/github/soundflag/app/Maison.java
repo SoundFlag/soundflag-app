@@ -406,6 +406,16 @@ final class Maison {
         }
     }
 
+    /** Le relais répond, mais le boîtier n'y est pas relié. */
+    static final class BoitierMuet extends IOException {
+        BoitierMuet() { super("Le relais ne joint pas le boîtier"); }
+    }
+
+    /** Ni le boîtier en direct, ni le relais. */
+    static final class RelaisMuet extends IOException {
+        RelaisMuet(IOException e) { super("Le relais ne répond pas", e); }
+    }
+
     /** Une connexion au boîtier, qu'un autre fil peut couper. */
     static final class Flux implements Serveur.Flux {
         private final String adresse, secret, quoi;
@@ -463,9 +473,17 @@ final class Maison {
                     if (ferme) throw new IOException("Arrêté");
                     k.setRequestMethod("POST");
                     k.setDoOutput(true);
-                    k.getOutputStream().write(lettre.corps.getBytes(StandardCharsets.UTF_8));
-                    int code = k.getResponseCode();
-                    if (loin && code >= 500) throw new IOException("Le relais ne joint pas le boîtier");
+                    int code;
+                    try {
+                        k.getOutputStream().write(lettre.corps.getBytes(StandardCharsets.UTF_8));
+                        code = k.getResponseCode();
+                    } catch (IOException e) {
+                        throw loin && !ferme ? new RelaisMuet(e) : e;
+                    }
+                    if (loin && code >= 500) { // un tunnel sans relais derrière répond aussi, mais par une page web
+                        String t = k.getContentType();
+                        throw t != null && t.startsWith("application/json") ? new BoitierMuet() : new RelaisMuet(null);
+                    }
                     if (code != 200) return code;
                     if (k.getContentType() != null && k.getContentType().startsWith("text/plain")) {
                         lignes = new BufferedReader(new InputStreamReader(k.getInputStream(), StandardCharsets.UTF_8));

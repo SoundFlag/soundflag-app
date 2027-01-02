@@ -182,6 +182,9 @@ public class GererActivity extends Ecran {
             r.setPadding(0, dp(6), 0, dp(6));
             appareils.addView(r);
         }
+        int previennent = 0;
+        for (int i = 0; i < l.length(); i++) if ("telephone".equals(l.getJSONObject(i).optString("genre")) && l.getJSONObject(i).optInt("muet") == 0) previennent++;
+        if (previennent == 0) appareils.addView(note("⚠️ Aucun téléphone ne reçoit les alertes. Dans les réglages d'un téléphone, touche « Recevoir à nouveau »."));
         if (o.optBoolean("plusieurs")) appareils.addView(pilule("Ajouter un autre boîtier", R.color.creux, R.color.encre, 17, this::ajouter), large(8)); // absent : boîtier trop ancien
         dehors.removeAllViews();
         if (o.has("relais")) montrerRelais(o.optJSONObject("relais")); // absent : boîtier d'avant les relais
@@ -385,7 +388,7 @@ public class GererActivity extends Ecran {
 
     private String etatDe(JSONObject x, long moi) {
         boolean boitier = "boitier".equals(x.optString("genre")), ecoute = boitier || x.optInt("ecoute") == 1;
-        String e = x.optInt("passif") == 1 ? "Sans micro, relie les téléphones" : !ecoute ? "Reçoit les alertes" : x.isNull("vu") ? "Pas encore démarré" : x.optInt("absent") == 1 ? "⚠️ Ne répond plus" : x.optInt("micro") == 0 ? "⚠️ Micro en panne" : "Écoute";
+        String e = x.optInt("passif") == 1 ? "Sans micro, relie les téléphones" : !ecoute ? (x.optInt("muet") == 1 ? "Ne reçoit pas les alertes" : "Reçoit les alertes") : x.isNull("vu") ? "Pas encore démarré" : x.optInt("absent") == 1 ? "⚠️ Ne répond plus" : x.optInt("micro") == 0 ? "⚠️ Micro en panne" : x.optInt("muet") == 1 ? "Écoute, ne reçoit pas les alertes" : "Écoute";
         return (x.optLong("id") == moi ? "Ce téléphone · " : boitier ? secondaires && x.optInt("distant") == 0 ? "Boîtier principal · " : "Boîtier · " : "") + (x.optInt("gerant") == 1 ? "Gère la maison · " : "") + (!boitier && x.has("appli") && x.optInt("appli") < voulue ? "⚠️ Appli trop ancienne · " : "") + e;
     }
 

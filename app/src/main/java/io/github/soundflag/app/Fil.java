@@ -21,6 +21,8 @@ final class Fil implements Runnable {
 
     static final String RETIRE = "Ce téléphone a été retiré";
     static final String HORS = "Pas relié à la maison";
+    /** Avec un relais, on sait d'où vient la panne. */
+    static final String BOITIER = "Le boîtier ne répond pas", RELAIS = "Le relais ne répond pas", INTERNET = "Pas d'internet sur ce téléphone";
     /** Le serveur donne un signe de vie toutes les 30 s, sauf s'il annonce plus court (« vie », en secondes). */
     private static final int SILENCE_MAX = 75_000;
     private static final long[] ATTENTES = {1000, 3000, 10_000, 30_000};
@@ -70,7 +72,7 @@ final class Fil implements Runnable {
                     probleme = "Erreur du serveur (" + code + ")";
                 }
             } catch (IOException | RuntimeException e) { // une coupure en plein échange ne doit jamais arrêter l’écoute
-                probleme = "Serveur injoignable";
+                probleme = e instanceof Maison.BoitierMuet ? BOITIER : !(e instanceof Maison.RelaisMuet) ? "Serveur injoignable" : Serveur.internet() ? RELAIS : INTERNET;
                 suivi.chercher();
             } finally {
                 Serveur.Flux c = connexion;
@@ -78,9 +80,22 @@ final class Fil implements Runnable {
             }
             if (arrete) return;
             if (regle) continue;
-            suivi.etat(!Maison.est(adresse) || probleme.equals(RETIRE) ? probleme : HORS);
+            suivi.etat(!Maison.est(adresse) || probleme.equals(RETIRE) || hors(probleme) ? probleme : HORS);
             attendre(ATTENTES[Math.min(echecs++, ATTENTES.length - 1)]);
         }
+    }
+
+    /** La maison n'est pas jointe, quelle que soit la raison. */
+    static boolean hors(String etat) {
+        return HORS.equals(etat) || BOITIER.equals(etat) || RELAIS.equals(etat) || INTERNET.equals(etat);
+    }
+
+    /** Quoi vérifier. */
+    static String conseil(String etat) {
+        return BOITIER.equals(etat) ? "Vérifie qu'il est branché, et qu'internet marche à la maison."
+                : RELAIS.equals(etat) ? "Il sert hors de la maison. À la maison, vérifie le Wi-Fi et le boîtier."
+                : INTERNET.equals(etat) ? "Vérifie son Wi-Fi ou ses données mobiles."
+                : "À la maison, vérifie le Wi-Fi et le boîtier.";
     }
 
     /** Deux signes de vie manqués, et un peu de marge. */

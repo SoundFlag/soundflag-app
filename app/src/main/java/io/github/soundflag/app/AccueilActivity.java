@@ -239,7 +239,7 @@ public class AccueilActivity extends Ecran {
         boolean bien = relie && !aucun && sourds == 0;
         boolean moiSourd = ici != null && !entendIci && !demarre;
         titre.setText(bien && demarre ? "Un instant…" : bien ? (seul ? "La pièce est écoutée" : "La maison est écoutée") : !relie ? EcouteService.etat : aucun ? "Personne n'écoute" : sourds > 1 ? sourds + " appareils n'entendent plus" : moiSourd ? "Ce téléphone n'écoute plus" : "Un appareil n'entend plus");
-        detail.setText(bien && seul ? "Laisse ce téléphone dans la pièce, pas dans une poche." : bien ? "Chaque son important te sera signalé." : !relie ? (entendIci ? "Ce téléphone continue d'écouter seul." : local ? "À la maison, vérifie le Wi-Fi et le boîtier." : "Pas d'alerte tant que le serveur n'est pas relié.") : aucun ? "Touche « Qui écoute ? » pour choisir." : moiSourd ? "Le micro est bloqué, ou pris par une autre appli." : "Vérifie qu'il est bien allumé.");
+        detail.setText(bien && seul ? "Laisse ce téléphone dans la pièce, pas dans une poche." : bien ? (memoire.recoit() ? "Chaque son important te sera signalé." : "Mais ce téléphone ne te préviendra pas.") : !relie ? (entendIci ? "Ce téléphone continue d'écouter seul." : local ? Fil.conseil(EcouteService.etat) : "Pas d'alerte tant que le serveur n'est pas relié.") : aucun ? "Touche « Qui écoute ? » pour choisir." : moiSourd ? "Le micro est bloqué, ou pris par une autre appli." : "Vérifie qu'il est bien allumé.");
         signe.setImageResource(bien ? R.drawable.ic_bien : R.drawable.ic_attention);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 bien ? new int[] {0xFF5B4BE8, 0xFF3323A8} : new int[] {0xFFB3261E, 0xFF7A1020});
@@ -255,10 +255,23 @@ public class AccueilActivity extends Ecran {
         panneau.setBackground(forme(this, dehors ? 0xFFB3470B : maison ? 0xFF1A7346 : 0xFF555A70, 24));
         scene.setImageResource(dehors ? R.drawable.scene_dehors : maison ? R.drawable.scene_maison : R.drawable.scene_inconnu);
         ou.setText(dehors ? "Dehors" : maison ? "À la maison" : hors ? "Pas relié à la maison" : "Lieu pas sûr");
-        effet.setText(dehors ? "Simple notification. L'alarme sonne toujours." : hors ? "Tu ne recevras pas d'alerte." : "Alertes complètes.");
+        effet.setText(!memoire.recoit() ? "Ce téléphone ne reçoit aucune alerte." : dehors ? "Simple notification. L'alarme sonne toujours." : hors ? "Tu ne recevras pas d'alerte." : "Alertes complètes.");
         lieu.setText(memoire.dehors() ? "Je suis rentré" : "Je suis dehors");
         montrer(vu, !EcouteService.actives.isEmpty());
         pauses.removeAllViews();
+        if (!memoire.recoit()) {
+            LinearLayout l = colonne();
+            l.setBackground(forme(this, getColor(R.color.carte), 20));
+            l.setPadding(dp(14), dp(10), dp(14), dp(12));
+            l.addView(texte("Alertes coupées sur ce téléphone", 18, R.color.encre, true));
+            l.addView(note("Il ne prévient plus de rien, même d'une alarme."));
+            l.addView(pilule("Recevoir à nouveau", R.color.marque, R.color.surMarque, 17, () -> {
+                memoire.option("recevoir", true);
+                EcouteService.lancer(this, EcouteService.RECEVOIR);
+                afficher();
+            }), large(8));
+            pauses.addView(l, large(8));
+        }
         long fin = memoire.ecouteEnPause();
         if (fin > 0) {
             LinearLayout l = colonne();

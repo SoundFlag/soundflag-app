@@ -7,7 +7,7 @@ enum Son {
     ALARME("Alarme", 0xFFC00000, "🚨", R.drawable.ic_alarme, Mode.CONTINU, true, 0, 1000, 150, 1000, 150),
     SONNETTE("Sonnette", 0xFF003CD0, "🔔", R.drawable.ic_sonnette, Mode.CONTINU, false, 0, 250, 150, 700, 900),
     PORTE("On frappe à la porte", 0xFF7B00C4, "🚪", R.drawable.ic_porte, Mode.CONTINU, false, 0, 150, 120, 150, 120, 150, 900),
-    BEBE("Bébé qui pleure", 0xFFB54700, "👶", R.drawable.ic_bebe, Mode.CONTINU, true, 0, 600, 300, 600, 900),
+    BEBE("Bébé ou enfant", 0xFFB54700, "👶", R.drawable.ic_bebe, Mode.CONTINU, true, 0, 600, 300, 600, 900),
     VERRE("Verre cassé", 0xFF444444, "💥", R.drawable.ic_verre, Mode.CONTINU, true, 0, 100, 100, 100, 100, 600, 700),
     TELEPHONE("Téléphone", 0xFF08702B, "📞", R.drawable.ic_telephone, Mode.SIMPLE, false, 0, 400, 200, 400, 1500),
     CHIEN("Chien", 0xFF8A5A00, "🐕", R.drawable.ic_chien, Mode.SIMPLE, false, 0, 200, 1500),
