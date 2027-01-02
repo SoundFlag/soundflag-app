@@ -13,8 +13,8 @@ android {
         applicationId 'io.github.soundflag.app'
         minSdk 29
         targetSdk 34
-        versionCode 25
-        versionName '0.12.3'
+        versionCode 26
+        versionName '0.13.0'
     }
     buildFeatures { buildConfig true } // son numéro de version, donné au boîtier
     signingConfigs {
