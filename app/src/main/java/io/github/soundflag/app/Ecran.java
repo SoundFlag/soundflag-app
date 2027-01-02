@@ -201,6 +201,17 @@ abstract class Ecran extends Activity {
         return v;
     }
 
+    /** Ouvre le mode d'emploi du boîtier au bon titre, dans le navigateur. */
+    View guide(String t, String titre) {
+        return pilule(t, R.color.creux, R.color.encre, 16, () -> {
+            try {
+                startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/SoundFlag/soundflag-box#" + android.net.Uri.encode(titre))));
+            } catch (android.content.ActivityNotFoundException e) {
+                android.widget.Toast.makeText(this, "Aucun navigateur sur ce téléphone.", android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     TextView note(String t) {
         return texte(t, 15, R.color.discret, false);
     }

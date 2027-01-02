@@ -204,7 +204,28 @@ public class EcransTest {
         assertNull("pas avant 2 h", shadowOf(n).getNotification(5));
         minutes(f, 3);
         assertEquals("Depuis 2 h. Rien n'est enregistré.", shadowOf(n).getNotification(5).extras.getCharSequence("android.text").toString());
-        n.cancel(5);
+        assertEquals("Pause 1 h", shadowOf(n).getNotification(5).actions[0].title.toString());
+
+        // Une heure de pause : le micro se ferme, tout le dit, et l'écoute reprend toute seule.
+        service.withIntent(new Intent().setAction(EcouteService.PAUSE)).startCommand(0, 6);
+        assertTrue(m.ecouteVoulue() && !m.ecouteIci() && EcouteService.ici == null && !shadowOf(service.get()).isStoppedBySelf());
+        assertNull(shadowOf(n).getNotification(5));
+        assertTrue(shadowOf(n).getNotification(1).extras.getCharSequence("android.text").toString().contains("Écoute en pause jusqu'à"));
+        assertEquals("Reprendre l'écoute", shadowOf(n).getNotification(1).actions[0].title.toString());
+        assertTrue(textes(Robolectric.buildActivity(AccueilActivity.class).setup().get()).contains("même une alarme"));
+        shadowOf(Looper.getMainLooper()).idleFor(61, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals("toujours en pause", 1, micros.size());
+        m.ecouteEnPause(System.currentTimeMillis() - 1); // l'heure est passée
+        shadowOf(Looper.getMainLooper()).idleFor(60, java.util.concurrent.TimeUnit.MINUTES);
+        assertEquals("il écoute de nouveau", 2, micros.size());
+        assertFalse(notification().contains("pause"));
+        service.withIntent(new Intent().setAction(EcouteService.PAUSE)).startCommand(0, 6);
+        service.withIntent(new Intent().setAction(EcouteService.REPRENDRE)).startCommand(0, 6);
+        assertEquals("repris avant l'heure", 3, micros.size());
+        f = micros.get(2);
+        f.suivi.micro(null);
+        attendre(() -> EcouteService.ENTEND.equals(EcouteService.ici));
+
         m.minute("rappel", 0);
         minutes(f, 130);
         assertNull(shadowOf(n).getNotification(5));

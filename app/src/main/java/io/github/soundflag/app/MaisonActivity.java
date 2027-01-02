@@ -36,6 +36,7 @@ public class MaisonActivity extends Ecran {
             startActivity(new Intent(this, MiseEnRouteActivity.class));
             finish();
         }), large(8));
+        c.addView(guide("Pas encore de boîtier ? Voir comment faire", "installer-en-3-étapes"), large(8));
         section("Boîtier déjà sur ton Wi-Fi ?");
         c = carte();
         nom = champ(c, "Nom de ce téléphone", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);

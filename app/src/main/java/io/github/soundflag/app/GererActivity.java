@@ -268,6 +268,7 @@ public class GererActivity extends Ecran {
             ouvert[0].dismiss();
             startActivityForResult(new Intent(this, ScannerActivity.class).putExtra(ScannerActivity.RELAIS, true), deja ? RELAIS_CHANGE : RELAIS_NEUF);
         }), large(10));
+        if (!deja) c.addView(guide("Comment installer un relais", "relais-pour-être-prévenu-dehors"), large(8));
         AlertDialog.Builder d = new AlertDialog.Builder(this).setView(c).setNegativeButton("Annuler", null).setPositiveButton("Enregistrer", (a, i) -> {
             lien = l.getText().toString().trim();
             if (!lien.isEmpty()) regler(lien);

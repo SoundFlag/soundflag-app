@@ -92,7 +92,21 @@ final class Memoire {
 
     /** Ce téléphone écoute-t-il avec son micro ? Jamais sans que la personne l'ait demandé. */
     boolean ecouteIci() {
+        return ecouteVoulue() && ecouteEnPause() == 0;
+    }
+
+    /** L'a-t-elle demandé, même si l'écoute est en pause en ce moment ? */
+    boolean ecouteVoulue() {
         return lireOption("ecoute-ici", false);
+    }
+
+    /** Heure où l'écoute reprend toute seule (millisecondes), 0 si elle n'est pas en pause. */
+    long ecouteEnPause() {
+        return ecouteVoulue() ? encore("ecoute-pause") : 0;
+    }
+
+    void ecouteEnPause(long fin) {
+        p.edit().putLong("ecoute-pause", fin).apply();
     }
 
     /** Ce qu'il entend prévient aussi les autres téléphones et les boîtiers. */
@@ -106,7 +120,7 @@ final class Memoire {
     }
 
     boolean utile() {
-        return jeton() != null || ecouteIci();
+        return jeton() != null || ecouteVoulue();
     }
 
     boolean entendIci(Son s) {
@@ -143,7 +157,11 @@ final class Memoire {
 
     /** Ce son ne prévient pas ici jusqu'à cette heure (millisecondes), 0 sinon. Jamais l'alarme. */
     long pause(Son s) {
-        long fin = s.reglable() ? p.getLong("pause-" + s.cle(), 0) : 0, t = System.currentTimeMillis();
+        return s.reglable() ? encore("pause-" + s.cle()) : 0;
+    }
+
+    private long encore(String pause) {
+        long fin = p.getLong(pause, 0), t = System.currentTimeMillis();
         return fin > t && fin - t < PAUSE_MAX ? fin : 0;
     }
 

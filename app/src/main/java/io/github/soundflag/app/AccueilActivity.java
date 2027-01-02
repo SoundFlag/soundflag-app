@@ -259,6 +259,16 @@ public class AccueilActivity extends Ecran {
         lieu.setText(memoire.dehors() ? "Je suis rentré" : "Je suis dehors");
         montrer(vu, !EcouteService.actives.isEmpty());
         pauses.removeAllViews();
+        long fin = memoire.ecouteEnPause();
+        if (fin > 0) {
+            LinearLayout l = colonne();
+            l.setBackground(forme(this, getColor(R.color.carte), 20));
+            l.setPadding(dp(14), dp(10), dp(14), dp(12));
+            l.addView(texte("Écoute en pause jusqu'à " + EcouteService.heure(fin), 18, R.color.encre, true));
+            l.addView(note("Ce téléphone ne détecte plus rien, même une alarme."));
+            l.addView(pilule("Reprendre l'écoute", R.color.marque, R.color.surMarque, 17, () -> EcouteService.lancer(this, EcouteService.REPRENDRE)), large(8));
+            pauses.addView(l, large(8));
+        }
         for (Son s : Son.values()) if (memoire.pause(s) > 0) {
             LinearLayout l = rangee(s, s.nom, "En pause jusqu'à " + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(memoire.pause(s))));
             l.setBackground(forme(this, getColor(R.color.carte), 20));

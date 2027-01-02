@@ -9,30 +9,39 @@
   <img src="docs/accueil-nuit.png" width="23%" alt="Le même accueil en mode sombre">
 </p>
 
-> **English:** SoundFlag tells deaf and hard-of-hearing people when an important sound is heard at home (doorbell, alarm, baby…). The phone listens with its own microphone, entirely offline, then vibrates and flashes until they tap the button. Phones can also alert each other through your own server. No Google services, no ads, no tracking. The app is in French for now.
+> **English:** SoundFlag tells deaf and hard-of-hearing people when an important sound is heard at home (doorbell, alarm, baby…). The phone listens with its own microphone, entirely offline, then vibrates and flashes until they tap the button. Phones can also alert each other through an optional [home box](https://github.com/SoundFlag/soundflag-box) (Raspberry Pi). No Google services, no ads, no tracking. The app is in French for now.
 
 SoundFlag s'adresse aux personnes sourdes ou malentendantes, surtout quand elles ne portent pas leur appareil ou leur implant. Le téléphone écoute la pièce, reconnaît les sons et prévient : vibration, flash et plein écran, **jusqu'à ce qu'on appuie sur « J'ai vu »**.
 
-Il marche **seul**, sans serveur, sans boîtier et sans internet.
+Il marche **seul**, sans boîtier et sans internet. Pour prévenir plusieurs téléphones, ajoute le petit boîtier : **[installer le boîtier](https://github.com/SoundFlag/soundflag-box#readme)**.
 
 > [!WARNING]
 > **SoundFlag ne remplace pas un détecteur de fumée certifié pour personnes sourdes ou malentendantes.** Une panne de courant, d'internet ou de téléphone peut empêcher une alerte d'arriver.
 
 > [!NOTE]
-> Première version, encore en essai. Le serveur et le boîtier, tous deux facultatifs, ne sont pas encore publiés.
+> Encore en essai.
 
 ## Deux façons de l'utiliser
 
-| | Ce téléphone seul | Avec un serveur (facultatif) |
+| | Ce téléphone seul | Avec un boîtier (facultatif) |
 |---|---|---|
-| Qui écoute | Ce téléphone | Les téléphones et les boîtiers de ton choix |
-| Qui est prévenu | Ce téléphone | Tous les téléphones et boîtiers de la maison |
-| Internet | Inutile | Pour prévenir les autres |
-| Micro du téléphone | Oui | Facultatif |
+| Qui écoute | Ce téléphone | Les téléphones de ton choix, et le boîtier s'il a un micro |
+| Qui est prévenu | Ce téléphone | Tous les téléphones de la maison |
+| Internet | Inutile | Inutile à la maison |
+| Ce qu'il faut | Rien de plus | Un Raspberry Pi Zero 2 W et une carte microSD |
 
-Relié à un serveur, un téléphone qui écoute **prévient aussi les autres** : utile quand plusieurs personnes malentendantes vivent ensemble. Cela se coupe dans « Qui écoute ? ».
+Le téléphone qui écoute doit être posé dans la pièce, branché si possible. Il entend mal dans une poche, et pas pendant un appel.
 
-Le téléphone qui écoute doit être posé dans la pièce, branché si possible. Il entend mal dans une poche, et pas pendant un appel. Pour la maison, un boîtier toujours branché est prévu.
+### Ajouter un boîtier
+
+Il relie les téléphones de la maison : l'un écoute, tous sont prévenus. Utile aussi quand plusieurs personnes malentendantes vivent ensemble.
+
+Tout est expliqué pas à pas dans le mode d'emploi du boîtier :
+
+- [Ce qu'il faut, et l'installer en 3 étapes](https://github.com/SoundFlag/soundflag-box#installer-en-3-étapes)
+- [Ajouter un autre téléphone](https://github.com/SoundFlag/soundflag-box#ajouter-un-autre-téléphone)
+- [Être prévenu hors de la maison, avec un relais](https://github.com/SoundFlag/soundflag-box#relais-pour-être-prévenu-dehors)
+- [Un souci ? Questions et réponses](https://github.com/SoundFlag/soundflag-box#questions)
 
 ## Ce qu'elle fait
 
@@ -43,12 +52,12 @@ Le téléphone qui écoute doit être posé dans la pièce, branché si possible
 - **Un choix pour chaque son** : alerte continue, simple notification ou rien. Le flash et la sonnerie se coupent aussi son par son. L'alarme ne peut pas être coupée.
 - **La nuit** : aux heures choisies, seuls les sons que tu as gardés préviennent. L'alarme prévient toujours.
 - **Qui écoute ?** : ce téléphone, les autres, les boîtiers. Tu choisis lesquels, et quels sons ce téléphone reconnaît.
-- **Une notification permanente** dit qui écoute, et prévient si personne n'écoute ou si aucun serveur n'est relié.
-- **Un rappel régulier** tant que le micro écoute : toutes les 1, 2 ou 4 heures, ou jamais.
-- **Plusieurs téléphones**, avec un serveur : « J'ai vu » arrête aussi les autres, si tu es au même endroit que le son.
+- **Une notification permanente** dit qui écoute, et prévient si personne n'écoute ou si la liaison est coupée.
+- **Un rappel régulier** tant que le micro écoute : toutes les 1, 2 ou 4 heures, ou jamais. Depuis ce rappel, tu peux mettre l'écoute en pause 1 heure : elle reprend toute seule. Pendant la pause, ce téléphone n'entend plus rien, même une alarme.
+- **Plusieurs téléphones**, avec un boîtier : « J'ai vu » arrête aussi les autres, si tu es au même endroit que le son.
 - **Maison ou dehors** : loin de la maison, un son ordinaire arrive en simple notification. Une alarme sonne toujours. Dans le doute, l'alerte est complète.
-- **Ajouter un téléphone** : un QR code sur un téléphone déjà relié, puis un accord sur la page de gestion.
-- **Pas de silence trompeur** : l'appli prévient si le micro, un appareil ou le serveur ne répond plus.
+- **Ajouter un téléphone** : un QR code sur un téléphone déjà relié, puis un accord dans « Gérer la maison ».
+- **Pas de silence trompeur** : l'appli prévient si le micro, un appareil ou le boîtier ne répond plus.
 - **Mises à jour** : l'appli prévient quand une nouvelle version existe, et dit ce qui change. Rien ne s'installe tout seul.
 - **Lisible** : gros textes, contrastes forts, mode sombre, et l'appli suit la taille de texte du téléphone.
 
@@ -57,7 +66,10 @@ Le téléphone qui écoute doit être posé dans la pièce, branché si possible
 Il faut Android 10 ou plus récent. L'appli marche aussi sans services Google, par exemple sur /e/OS.
 
 1. Télécharge le fichier `.apk` de la [dernière version](https://github.com/soundflag/soundflag-app/releases/latest) et ouvre-le sur le téléphone.
-2. Choisis **Utiliser ce téléphone**. Si tu as un serveur SoundFlag : **Relier à un serveur**, puis l'adresse et le code donnés par sa page de gestion. Si un téléphone est déjà relié, touche plutôt **Scanner un QR code**. Le code s'affiche sur l'autre : **Réglages**, **Ajouter un téléphone**.
+2. Choisis ce qui te correspond :
+   - **Ce téléphone seul** : touche **Utiliser ce téléphone**.
+   - **Un boîtier tout neuf** : [prépare sa carte](https://github.com/SoundFlag/soundflag-box#installer-en-3-étapes), puis touche **Ajouter un boîtier**.
+   - **Un boîtier déjà en route avec un autre téléphone** : touche **Scanner un QR code**. Le code s'affiche sur l'autre téléphone : **Réglages**, **Ajouter un téléphone**.
 3. Accepte les autorisations demandées, puis appuie sur **Faire un essai**.
 
 Après un redémarrage du téléphone, ouvre l'appli une fois : Android ne lui rend le micro qu'à ce moment-là. Une notification le rappelle.
@@ -77,7 +89,7 @@ Empreinte SHA-256 du certificat de signature, à comparer avec `apksigner verify
 - Aucune publicité, aucun suivi.
 - **Le micro ne sert que si tu le demandes**, et tu peux le couper à tout moment.
 - **Le son ne quitte jamais le téléphone.** Il est analysé sur place, environ une seconde à la fois, puis oublié. Rien n'est enregistré.
-- Sans serveur, l'appli n'envoie rien sur toi ni sur tes sons. Avec un serveur, elle lui envoie le nom du téléphone, le nom du son reconnu (« Sonnette »), l'état de l'écoute, tes « J'ai vu », et si tu es en Wi-Fi ou en réseau mobile. Jamais de son, jamais de position. Pour savoir si tu es à la maison, le serveur compare les connexions internet des téléphones, sans les enregistrer.
+- Seule, l'appli n'envoie rien sur toi ni sur tes sons. Avec un boîtier, elle lui envoie le nom du téléphone, le nom du son reconnu (« Sonnette »), l'état de l'écoute, tes « J'ai vu », et si tu es en Wi-Fi ou en réseau mobile. Jamais de son, jamais de position. Pour savoir si tu es à la maison, le serveur compare les connexions internet des téléphones, sans les enregistrer (seulement avec un serveur en ligne).
 - Avec un relais, les messages entre les téléphones et le boîtier passent par internet, chiffrés : le relais ne peut pas les lire. Il voit les adresses internet, les heures de connexion et la taille des messages.
 - Une fois par jour, elle demande à GitHub le numéro de la dernière version. GitHub voit l'adresse internet du téléphone. Cela se coupe dans les réglages.
 - À part cela, elle ne parle qu'au boîtier, au relais ou au serveur que tu as choisis. Aucune adresse n'est fournie par défaut.
@@ -90,7 +102,7 @@ Empreinte SHA-256 du certificat de signature, à comparer avec `apksigner verify
 | Vibration | Prévenir sans le son |
 | Activité en arrière-plan, sans économie de batterie | Écouter et recevoir une alerte quand le téléphone dort |
 | Démarrage du téléphone | Se reconnecter, ou rappeler d'ouvrir l'appli |
-| Réseau | Joindre ton boîtier ou ton serveur, si tu en as un, et voir s'il y a une mise à jour |
+| Réseau | Joindre ton boîtier ou ton relais, si tu en as un, et voir s'il y a une mise à jour |
 
 ## Construire
 
@@ -104,7 +116,7 @@ L'appli est écrite en Java. Elle a deux dépendances : LiteRT, le moteur qui fa
 
 ## Un problème, une idée ?
 
-Ouvre un [ticket](https://github.com/soundflag/soundflag-app/issues) avec le modèle du téléphone et la version d'Android. N'y mets jamais l'adresse de ton serveur ni un code.
+Ouvre un [ticket](https://github.com/soundflag/soundflag-app/issues) avec le modèle du téléphone et la version d'Android. Pour le boîtier ou le relais, c'est [ici](https://github.com/SoundFlag/soundflag-box/issues). N'y mets jamais ton adresse, un lien de relais, un QR code ni un code.
 
 ## Avertissement
 

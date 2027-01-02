@@ -25,7 +25,8 @@ public class OreillesActivity extends Ecran {
         LinearLayout c = carte(), plus = colonne();
         boolean[] pret = {false};
         ecoute = option(c, "Écouter avec ce téléphone", "ecoute-ici", false, () -> {
-            boolean oui = memoire.ecouteIci();
+            boolean oui = memoire.ecouteVoulue();
+            if (pret[0]) memoire.ecouteEnPause(0);
             if (pret[0] && oui) { // rien n'écoute avant l'accord
                 memoire.option("ecoute-ici", false);
                 avertirBatterie(() -> {
@@ -96,7 +97,7 @@ public class OreillesActivity extends Ecran {
 
     @Override
     public void onWindowFocusChanged(boolean devant) {
-        if (devant) ecoute.setChecked(memoire.ecouteIci()); // peut-être arrêtée depuis la notification
+        if (devant) ecoute.setChecked(memoire.ecouteVoulue()); // peut-être arrêtée depuis la notification
     }
 
     @Override
