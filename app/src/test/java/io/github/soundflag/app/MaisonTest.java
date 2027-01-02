@@ -823,6 +823,36 @@ public class MaisonTest {
         service.destroy();
     }
 
+    /** Le micro du boîtier : demandé à l'installation, puis réglable dans « Gérer la maison ». */
+    @Test(timeout = 60000)
+    public void microDuBoitier() throws Exception {
+        String ecoute = Serveur.demander(hote(), null, "POST", "/api/boitier", new JSONObject().put("nom", "Salon")).getString("jeton");
+        java.util.function.Consumer<Boolean> vivre = ouvert -> {
+            try {
+                Serveur.demander(hote(), ecoute, "POST", "/api/vivant", new JSONObject().put("micro", ouvert).put("passif", !ouvert).put("muni", true));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        vivre.accept(true);
+        Activity a = relierSansFinir();
+        attendre(() -> dialogue() != null && dialogue().isShowing() && textes(dialogue().getWindow().getDecorView()).contains("Il peut écouter la maison"));
+        assertFalse(a.isFinishing());
+        confirmer("Couper le micro");
+        attendre(() -> { try { return maison().getJSONArray("appareils").toString().contains("\"oreille\":2"); } catch (Exception e) { return false; } });
+        attendre(a::isFinishing);
+        ActivityController<GererActivity> g = Robolectric.buildActivity(GererActivity.class).setup();
+        attendre(() -> textes(g.get()).contains("Coupure du micro…"));
+        vivre.accept(false);
+        attendre(() -> textes(g.get()).contains("Micro coupé"));
+        toucher(g.get(), "Modifier");
+        trouver(dialogue().getWindow().getDecorView(), Button.class, "Rallumer le micro").performClick();
+        attendre(() -> textes(g.get()).contains("Le micro redémarre…"));
+        vivre.accept(true);
+        attendre(() -> !textes(g.get()).contains("Le micro redémarre…"));
+        g.stop();
+    }
+
     private final java.util.concurrent.atomic.AtomicInteger vus = new java.util.concurrent.atomic.AtomicInteger();
 
     /** Ce qu'Android pense de son accès à internet. */

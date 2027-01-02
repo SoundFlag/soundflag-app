@@ -58,6 +58,7 @@ Tout est expliqué pas à pas dans le mode d'emploi du boîtier :
 - **Plusieurs téléphones**, avec un boîtier : « J'ai vu » arrête aussi les autres, si tu es au même endroit que le son.
 - **Maison ou dehors** : loin de la maison, un son ordinaire arrive en simple notification. Une alarme sonne toujours. Dans le doute, l'alerte est complète.
 - **Ajouter un téléphone** : un QR code sur un téléphone déjà relié, puis un accord dans « Gérer la maison ».
+- **Le micro du boîtier** : à l'installation ou plus tard, tu choisis s'il écoute.
 - **Gérer sans être prévenu** : un téléphone relié peut couper toutes ses alertes, même l'alarme, dans les réglages. Les autres continuent de prévenir.
 - **Savoir d'où vient une panne** : avec un relais, l'appli dit si c'est le boîtier, le relais ou l'internet du téléphone.
 - **Une sauvegarde du boîtier**, sur les téléphones qui gèrent la maison : elle se fait toute seule, et se remet sur un autre boîtier en cas de panne. Les autres téléphones n'ont rien à refaire.

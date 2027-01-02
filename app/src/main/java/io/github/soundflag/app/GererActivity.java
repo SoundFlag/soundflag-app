@@ -388,8 +388,17 @@ public class GererActivity extends Ecran {
 
     private String etatDe(JSONObject x, long moi) {
         boolean boitier = "boitier".equals(x.optString("genre")), ecoute = boitier || x.optInt("ecoute") == 1;
-        String e = x.optInt("passif") == 1 ? "Sans micro, relie les téléphones" : !ecoute ? (x.optInt("muet") == 1 ? "Ne reçoit pas les alertes" : "Reçoit les alertes") : x.isNull("vu") ? "Pas encore démarré" : x.optInt("absent") == 1 ? "⚠️ Ne répond plus" : x.optInt("micro") == 0 ? "⚠️ Micro en panne" : x.optInt("muet") == 1 ? "Écoute, ne reçoit pas les alertes" : "Écoute";
+        boolean coupe = x.optInt("oreille") == 2;
+        String e = coupe ? (x.optInt("passif") == 1 ? "Micro coupé" : x.optInt("absent") == 1 ? "⚠️ Ne répond plus" : "Coupure du micro…") : x.optInt("passif") == 1 && x.optInt("muni") == 1 ? "Le micro redémarre…" : x.optInt("passif") == 1 ? "Sans micro, relie les téléphones" : !ecoute ? (x.optInt("muet") == 1 ? "Ne reçoit pas les alertes" : "Reçoit les alertes") : x.isNull("vu") ? "Pas encore démarré" : x.optInt("absent") == 1 ? "⚠️ Ne répond plus" : x.optInt("micro") == 0 ? "⚠️ Micro en panne" : x.optInt("muet") == 1 ? "Écoute, ne reçoit pas les alertes" : "Écoute";
         return (x.optLong("id") == moi ? "Ce téléphone · " : boitier ? secondaires && x.optInt("distant") == 0 ? "Boîtier principal · " : "Boîtier · " : "") + (x.optInt("gerant") == 1 ? "Gère la maison · " : "") + (!boitier && x.has("appli") && x.optInt("appli") < voulue ? "⚠️ Appli trop ancienne · " : "") + e;
+    }
+
+    private void micro(JSONObject x, boolean coupe) {
+        try {
+            agir("micro", id(x).put("coupe", coupe));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void modifier(JSONObject x, boolean moi) {
@@ -410,6 +419,15 @@ public class GererActivity extends Ecran {
                 .setMessage("Retirer « " + x.optString("nom") + " » ? " + (loin ? "Il ne préviendra plus personne. Pour t'en resservir, débranche-le et rebranche-le." : "Il ne recevra plus aucune alerte.")).setNegativeButton("Annuler", null)
                 .setPositiveButton("Retirer", (a2, i2) -> agir("retirer", id(x))).show());
         AlertDialog fenetre = d.create();
+        if (droits && (x.optInt("muni") == 1 || x.optInt("oreille") == 2)) {
+            boolean coupe = x.optInt("oreille") == 2;
+            c.addView(pilule(coupe ? "Rallumer le micro" : "Couper le micro", R.color.creux, R.color.encre, 16, () -> {
+                fenetre.dismiss();
+                if (coupe) micro(x, false);
+                else new AlertDialog.Builder(this).setTitle("Couper le micro ?").setMessage("« " + x.optString("nom") + " » n'entendra plus rien, même une alarme. Il continue de relier les téléphones.\n\nVérifie qu'un téléphone ou un autre boîtier écoute.")
+                        .setNegativeButton("Annuler", null).setPositiveButton("Couper", (a, i) -> micro(x, true)).show();
+            }), large(12));
+        }
         if (droits && !moi && !"boitier".equals(x.optString("genre"))) {
             boolean gere = x.optInt("gerant") == 1;
             c.addView(pilule(gere ? "Ne plus le laisser gérer" : "Le laisser gérer la maison", R.color.creux, R.color.encre, 16, () -> {

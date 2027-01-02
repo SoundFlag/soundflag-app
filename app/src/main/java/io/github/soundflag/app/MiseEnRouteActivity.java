@@ -377,7 +377,7 @@ public class MiseEnRouteActivity extends Ecran {
                 }
                 memoire.retenirHote();
                 nouvelle("✅ C'est prêt", "Le boîtier est sur ton Wi-Fi. Avec un micro, il écoute la maison. Sans micro, il relie les téléphones : choisis lequel écoute dans « Qui écoute ? ».");
-                etape.addView(pilule("Continuer", R.color.marque, R.color.surMarque, 18, () -> Creneau.proposer(this, this::commencer)), large(14));
+                etape.addView(pilule("Continuer", R.color.marque, R.color.surMarque, 18, () -> MicroBoitier.proposer(this, () -> Creneau.proposer(this, this::commencer))), large(14));
             });
         }).start();
     }
