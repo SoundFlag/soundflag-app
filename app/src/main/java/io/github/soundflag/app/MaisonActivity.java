@@ -184,7 +184,7 @@ public class MaisonActivity extends Ecran {
             runOnUiThread(() -> {
                 occupe = false;
                 if (fin != null) etat.setText(fin);
-                else commencer();
+                else Creneau.proposer(this, this::commencer);
             });
         }).start();
     }
@@ -208,7 +208,7 @@ public class MaisonActivity extends Ecran {
             runOnUiThread(() -> {
                 occupe = false;
                 if (fin != null) etat.setText(fin);
-                else Sauvegarde.proposer(this, this::commencer);
+                else Sauvegarde.proposer(this, () -> Creneau.proposer(this, this::commencer));
             });
         }).start();
     }

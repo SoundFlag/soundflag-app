@@ -35,6 +35,8 @@ public class GererActivity extends Ecran {
     private boolean visible, droits;
     /** En dessous, l'appli d'un téléphone est trop ancienne pour le boîtier. */
     private int voulue;
+    /** Téléphones dont l'appli est trop ancienne pour la prochaine version. */
+    private StringBuilder anciens = new StringBuilder();
 
     @Override
     protected void onCreate(Bundle b) {
@@ -138,7 +140,7 @@ public class GererActivity extends Ecran {
     private void montrer(JSONObject o) throws JSONException {
         JSONArray l = o.getJSONArray("appareils"), d = o.getJSONArray("demandes");
         long moi = o.getLong("moi");
-        StringBuilder cle = new StringBuilder(d.toString()).append(o.opt("relais")).append(o.opt("boitier")).append(envoi).append(maj == null ? null : maj.version).append(chercheRatee).append(o.opt("appli"));
+        StringBuilder cle = new StringBuilder(d.toString()).append(o.opt("relais")).append(o.opt("boitier")).append(o.opt("creneau")).append(envoi).append(maj == null ? null : maj.version).append(chercheRatee).append(o.opt("appli"));
         Sauvegarde s = suivreSauvegarde(o.optString("sauvegarde"));
         cle.append(o.has("sauvegarde")).append(s == null ? 0 : s.date);
         for (int i = 0; i < l.length(); i++) cle.append(l.getJSONObject(i).getString("nom")).append(l.getJSONObject(i).getLong("id")).append(etatDe(l.getJSONObject(i), moi)).append('\n');
@@ -185,7 +187,12 @@ public class GererActivity extends Ecran {
         sauvegarde.removeAllViews();
         montrerSauvegarde(s, o.has("sauvegarde"), telephones == 1);
         boitier.removeAllViews();
-        montrerBoitier(o.optJSONObject("boitier"));
+        anciens = new StringBuilder();
+        for (int i = 0; maj != null && i < l.length(); i++) {
+            JSONObject x = l.getJSONObject(i);
+            if ("telephone".equals(x.optString("genre")) && x.has("appli") && x.optInt("appli") < maj.appli) anciens.append(anciens.length() == 0 ? "" : ", ").append(x.getString("nom"));
+        }
+        montrerBoitier(o.optJSONObject("boitier"), o.optJSONObject("creneau"));
     }
 
     /** Un boîtier de plus, pour une autre pièce. */
@@ -251,8 +258,8 @@ public class GererActivity extends Ecran {
         }), large(8));
     }
 
-    /** b : null pour un boîtier d'avant les mises à jour par l'appli. */
-    private void montrerBoitier(JSONObject b) {
+    /** b : null pour un boîtier d'avant les mises à jour par l'appli. creneau : null s'il ne laisse pas encore choisir ses heures. */
+    private void montrerBoitier(JSONObject b, JSONObject creneau) {
         boolean sait = b != null && !b.isNull("maj") && !b.isNull("version");
         if (b == null || b.isNull("version")) return;
         JSONObject e = sait ? b.optJSONObject("maj").optJSONObject("etat") : null;
@@ -280,15 +287,16 @@ public class GererActivity extends Ecran {
         else if (etape.equals("refus")) c.addView(note("⚠️ " + e.optString("raison") + (e.optBoolean("reseau") ? " Ce téléphone peut le faire à sa place : touche le bouton." : "")));
         if (maj != null) c.addView(note("Version " + version));
         else if (chercheRatee) c.addView(note("Impossible de chercher une mise à jour : pas d'internet sur ce téléphone."));
-        if (auto) c.addView(note("Il se met à jour tout seul, la nuit."));
+        if (auto) c.addView(note(Creneau.phrase(creneau)));
         if (neuve && maj.appli > BuildConfig.VERSION_CODE) c.addView(note("⚠️ Mets d'abord à jour l'appli de ce téléphone."));
         else if (neuve && voulue > 0) c.addView(note("Le boîtier attend que les téléphones marqués « Appli trop ancienne » soient à jour."));
         if (neuve && maj.appli <= BuildConfig.VERSION_CODE) c.addView(pilule("Mettre à jour le boîtier", R.color.marque, R.color.surMarque, 17, () -> confirmerMaj(seul)), large(10));
+        if (auto && creneau != null) c.addView(pilule("Choisir quand", R.color.creux, R.color.encre, 17, () -> Creneau.changer(this, creneau, () -> demander("GET", "/api/maison", null))), large(8));
     }
 
     private void confirmerMaj(boolean seul) {
         new AlertDialog.Builder(this).setTitle("Mettre à jour le boîtier ?")
-                .setMessage("Il ne préviendra plus les téléphones le temps de redémarrer. Ne le débranche pas.\n\nLe Wi-Fi, les téléphones et les réglages restent. Si ça ne marche pas, il remet la version d'avant.")
+                .setMessage("Il ne préviendra plus les téléphones le temps de redémarrer. Ne le débranche pas.\n\nLe Wi-Fi, les téléphones et les réglages restent. Si ça ne marche pas, il remet la version d'avant." + (anciens.length() == 0 ? "" : "\n\n⚠️ Appli trop ancienne sur : " + anciens + ". Mets-la d'abord à jour, sinon ce téléphone risque de ne plus recevoir les alertes."))
                 .setNegativeButton("Plus tard", null).setPositiveButton("Mettre à jour", (d, i) -> lancerMaj(seul)).show();
     }
 

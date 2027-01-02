@@ -15,7 +15,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Mise à jour du boîtier. Il la cherche tout seul la nuit ; on peut aussi la demander, ou la télécharger pour lui s'il n'a pas internet.
+ * Mise à jour du boîtier. Il la cherche tout seul, aux heures choisies ; on peut aussi la demander, ou la télécharger pour lui s'il n'a pas internet.
  * C'est lui qui vérifie la signature, garde l'ancienne version et la remet si la nouvelle ne marche pas.
  */
 final class MajBoitier {
@@ -30,6 +30,14 @@ final class MajBoitier {
     private MajBoitier(String version, int appli) {
         this.version = version;
         this.appli = appli;
+    }
+
+    /** La version à installer à la main, ou null. Si le boîtier s'en charge, rien n'est demandé à GitHub. Hors du fil principal. */
+    static String aInstaller(Memoire m) throws IOException {
+        JSONObject o = Serveur.demander(m.adresse(), m.jeton(), "GET", "/api/maison", null), c = o.optJSONObject("creneau"), b = o.optJSONObject("boitier");
+        if (c == null || b == null || c.optBoolean("auto", true)) return null;
+        String v = publiee().version;
+        return MiseAJour.plusRecente(v, b.optString("version")) ? v : null;
     }
 
     /** Ce qui est publié. À appeler hors du fil principal. */

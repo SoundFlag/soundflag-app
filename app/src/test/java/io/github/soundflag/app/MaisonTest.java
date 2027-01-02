@@ -251,6 +251,48 @@ public class MaisonTest {
         mettreAJour(new File(System.getenv("SOUNDFLAG_ANCIEN")));
     }
 
+    /** Première mise en route : l'appli demande quand installer les mises à jour. */
+    private void choisirLeCreneau() throws Exception {
+        Activity a = relierSansFinir();
+        attendre(() -> dialogue() != null && textes(dialogue().getWindow().getDecorView()).contains("environ 5 minutes"));
+        assertFalse(a.isFinishing());
+        android.app.Dialog question = dialogue();
+        View v = question.getWindow().getDecorView();
+        assertEquals("rien de choisi avant", false, maison().getJSONObject("creneau").getBoolean("choisi"));
+        trouver(v, Button.class, "De 2 h à 4 h").performClick();
+        android.app.AlertDialog heures = (android.app.AlertDialog) dialogue();
+        assertNotSame(question, heures);
+        shadowOf(heures).clickOnItem(23);
+        assertNotNull(textes(v), trouver(v, Button.class, "De 23 h à 1 h"));
+        ((android.app.AlertDialog) question).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        attendre(a::isFinishing);
+        JSONObject o = maison().getJSONObject("creneau");
+        assertTrue(o.toString(), o.getBoolean("auto") && o.getBoolean("choisi") && o.getInt("debut") == 1380 && o.getInt("fin") == 60);
+    }
+
+    /** À la main : rien ne s'installe seul, et le téléphone qui gère est prévenu, une fois par version. */
+    private void aLaMain(GererActivity g) throws Exception {
+        NotificationManager n = c.getSystemService(NotificationManager.class);
+        ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class).create().startCommand(0, 1);
+        attendre(() -> EcouteService.BIEN.equals(EcouteService.etat) && m.gerant());
+        assertNull("automatique : le téléphone ne demande rien à GitHub", MajBoitier.aInstaller(m));
+        toucher(g, "Choisir quand");
+        android.app.AlertDialog d = (android.app.AlertDialog) dialogue();
+        trouver(d.getWindow().getDecorView(), android.widget.RadioButton.class, "À la main").performClick();
+        assertTrue(textes(d.getWindow().getDecorView()).contains("corrections de sécurité attendent aussi ton geste"));
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        attendre(() -> textes(g).contains("Rien ne s'installe tout seul"));
+        assertEquals("0.4", MajBoitier.aInstaller(m));
+        service.get().suivreBoitier();
+        attendre(() -> shadowOf(n).getNotification(11) != null);
+        assertEquals("Boîtier : mise à jour 0.4", String.valueOf(shadowOf(n).getNotification(11).extras.get("android.title")));
+        n.cancel(11);
+        service.get().suivreBoitier();
+        for (int i = 0; i < 20; i++) { Thread.sleep(25); shadowOf(Looper.getMainLooper()).idle(); }
+        assertNull("une seule fois", shadowOf(n).getNotification(11));
+        service.destroy();
+    }
+
     /** Donne le fichier s'il existe, comme le ferait GitHub. */
     private static java.net.ServerSocket publier(File f) throws Exception {
         java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress());
@@ -286,10 +328,12 @@ public class MaisonTest {
             ecrire(cle, "-----BEGIN PRIVATE KEY-----\n" + secrete + "\n-----END PRIVATE KEY-----\n");
             plus = java.util.Map.of("MAJ", new File(d, "maj").getPath(), "MAJ_ETAT", etat.getPath(), "MAJ_SOURCE", "http://127.0.0.1:" + pourBoitier.getLocalPort() + "/", "MAJ_CLE", "MCowBQYDK2VwAyEAaijMhiB5QxmhOr4F4/UASHYFTyBuS27IAeHqHF9tJhc=");
             lancer(p);
-            relier();
+            if (ancien) relier(); // il ne demande rien
+            else choisirLeCreneau();
             ActivityController<GererActivity> g = Robolectric.buildActivity(GererActivity.class).setup();
             attendre(() -> textes(g.get()).contains("Impossible de chercher"));
-            assertEquals(!ancien, textes(g.get()).contains("tout seul, la nuit"));
+            assertEquals(!ancien, textes(g.get()).contains("tout seul, entre 23 h et 1 h."));
+            assertEquals(!ancien, textes(g.get()).contains("Choisir quand"));
             g.stop();
 
             assertEquals(0, new ProcessBuilder(programme.getPath(), "emballer", "0.4", cle.getPath(), System.getenv("SOUNDFLAG_BOITIER"), programme.getPath(), maj.getPath()).inheritIO().start().waitFor());
@@ -299,6 +343,7 @@ public class MaisonTest {
             java.nio.file.Files.write(voit.toPath(), faux);
             g.start();
             attendre(() -> textes(g.get()).contains("Mise à jour 0.4 prête"));
+            if (!ancien) aLaMain(g.get());
             android.app.Dialog avant = org.robolectric.shadows.ShadowDialog.getLatestDialog();
             toucher(g.get(), "Mettre à jour le boîtier");
             android.app.Dialog question = org.robolectric.shadows.ShadowDialog.getLatestDialog();

@@ -44,7 +44,7 @@ public class EcouteService extends Service {
     static final String BIEN = "Synchronisé", SEUL = "Sans serveur";
     /** Micro de ce téléphone : DEBUT, ENTEND, ou le problème. */
     static final String DEBUT = "démarrage", ENTEND = "entend";
-    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5, N_ARRET = 6, N_DEMANDE = 7, N_ECRAN = 8, N_MAJ = 9, N_VIEILLE = 10;
+    private static final int N_ECOUTE = 1, N_ALERTE = 2, N_COUPE = 3, N_SOURD = 4, N_RAPPEL = 5, N_ARRET = 6, N_DEMANDE = 7, N_ECRAN = 8, N_MAJ = 9, N_VIEILLE = 10, N_BOITIER = 11;
     private static final long COUPURE_LONGUE = 5 * 60_000, SOURD_LONG = 30_000, APRES_ALERTE = 4_000;
     private static final long VIE = 45_000; // le serveur dit un appareil absent après 150 s de silence
 
@@ -139,8 +139,53 @@ public class EcouteService extends Service {
                 .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, AccueilActivity.class), PendingIntent.FLAG_IMMUTABLE)).build());
     }
 
+    /** Décalage horaire que le boîtier connaît : il choisit ses heures avec. */
+    private int decalage = decalage();
+    private long boitierVu;
+
+    private static int decalage() {
+        return java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis());
+    }
+
+    /** Ce que le boîtier attend de ce téléphone : l'heure d'été ou d'hiver, et, s'il ne s'installe rien tout seul, qu'on prévienne. */
+    void suivreBoitier() {
+        if (!memoire.maison() || memoire.jeton() == null) return;
+        int ici = decalage();
+        long t = SystemClock.elapsedRealtime();
+        boolean heure = ici != decalage, maj = memoire.gerant() && (boitierVu == 0 || t - boitierVu >= 24 * HEURE);
+        if (!heure && !maj) return;
+        String a = memoire.adresse(), j = memoire.jeton();
+        new Thread(() -> {
+            try {
+                if (heure) Serveur.demander(a, j, "GET", "/api/demande", null); // chaque demande dit l'heure d'ici
+                String v = maj ? MajBoitier.aInstaller(memoire) : null;
+                h.post(() -> {
+                    if (enCours != this) return;
+                    decalage = ici;
+                    if (!maj) return;
+                    boitierVu = t;
+                    annoncerBoitier(v);
+                });
+            } catch (IOException | RuntimeException e) {
+                // pas de boîtier, ou pas d'internet : on réessaiera dans une heure
+            }
+        }, "boitier").start();
+    }
+
+    /** Une fois par version. v : null s'il n'y a rien à installer à la main. */
+    private void annoncerBoitier(String v) {
+        if (v == null) notifs.cancel(N_BOITIER);
+        if (v == null || v.equals(memoire.lireTexte("boitier-annonce"))) return;
+        memoire.texte("boitier-annonce", v);
+        canal(notifs, "maj", "Mises à jour", NotificationManager.IMPORTANCE_LOW);
+        notifs.notify(N_BOITIER, new Notification.Builder(this, "maj").setSmallIcon(R.drawable.oreille).setContentTitle("Boîtier : mise à jour " + v)
+                .setContentText("Touche pour l'installer.").setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(this, 1, new Intent(this, GererActivity.class), PendingIntent.FLAG_IMMUTABLE)).build());
+    }
+
     private final Runnable chercherMaj = () -> {
         h.postDelayed(this.chercherMaj, HEURE);
+        suivreBoitier();
         if (!MiseAJour.aVerifier(memoire)) return;
         new Thread(() -> {
             try {
