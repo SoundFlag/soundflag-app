@@ -136,6 +136,8 @@ final class Maison {
         Network p = reseauPortail, n = p != null && hote.equals(portail) ? p : loin || u.getHost().startsWith("127.") ? null : wifi();
         HttpURLConnection c = (HttpURLConnection) (n == null ? u.openConnection() : n.openConnection(u));
         c.setInstanceFollowRedirects(false);
+        // Sinon Android garde chaque connexion ouverte sans la resservir, et le boîtier bloque un téléphone à 32.
+        c.setRequestProperty("Connection", "close");
         c.setConnectTimeout(loin ? 10_000 : 5000);
         c.setReadTimeout(silence);
         c.setRequestProperty("User-Agent", "soundflag-app");

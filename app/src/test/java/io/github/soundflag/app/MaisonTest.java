@@ -244,6 +244,28 @@ public class MaisonTest {
         mettreAJour(new File(System.getenv("SOUNDFLAG_ANCIEN")));
     }
 
+    /** Le boîtier bloque un téléphone qui a 32 connexions ouvertes : chaque demande ferme la sienne. */
+    @Test(timeout = 60000)
+    public void connexionsFermees() throws Exception {
+        StringBuilder lu = new StringBuilder();
+        try (java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress())) {
+            Thread t = new Thread(() -> {
+                try (java.net.Socket k = s.accept()) {
+                    java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(k.getInputStream()));
+                    for (String l = r.readLine(); l != null && !l.isEmpty(); l = r.readLine()) lu.append(l.toLowerCase(java.util.Locale.ROOT)).append('\n');
+                } catch (java.io.IOException e) { /* fini */ }
+            });
+            t.start();
+            Maison.hote("maison:essai", "http://127.0.0.1:" + s.getLocalPort());
+            try {
+                Maison.demander("maison:essai", "secret", "GET", "/api/maison", null, true);
+                fail("personne n'a répondu");
+            } catch (java.io.IOException e) { /* attendu */ }
+            t.join();
+        }
+        assertTrue(lu.toString(), lu.toString().contains("\nconnection: close\n"));
+    }
+
     /** Passe tout au boîtier, sauf une connexion sur sept. */
     private java.net.ServerSocket mauvaisWifi(java.util.concurrent.atomic.AtomicInteger coupures) throws Exception {
         java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress());
