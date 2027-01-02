@@ -25,7 +25,14 @@ final class Memoire {
         if (Maison.est(a) && Maison.hote(a) == null && h != null) Maison.hote(a, h);
         String r = p.getString("relais-hote", null);
         if (Maison.est(a) && r != null && Maison.relais(a) == null) Maison.relais(a, r);
+        if (Maison.est(a) && p.getLong("generation", 0) > 0) Maison.generation(a, jeton(), p.getLong("generation", 0));
         return a;
+    }
+
+    /** Ce boîtier a pris la suite d'un autre : à savoir encore au prochain démarrage. */
+    void retenirGeneration() {
+        long g = Maison.generation(adresse(), jeton());
+        if (g != p.getLong("generation", 0)) p.edit().putLong("generation", g).apply();
     }
 
     /** Relié à un boîtier sur le Wi-Fi de la maison, sans serveur en ligne. */
@@ -61,8 +68,10 @@ final class Memoire {
         garder();
         if (Maison.est(adresse())) Maison.relais(adresse(), null);
         p.edit().putString("adresse", adresse).putString("jeton", jeton)
-                .remove("depuis").remove("actives").remove("boitiers").remove("annonce").remove("lieu").remove("ou").remove("dehors").remove("gerant").remove("hote").remove("relais-hote").remove("appli-voulue").commit();
-        if (Maison.est(adresse)) retenirHote();
+                .remove("depuis").remove("actives").remove("boitiers").remove("annonce").remove("lieu").remove("ou").remove("dehors").remove("gerant").remove("hote").remove("relais-hote").remove("appli-voulue").remove("generation").commit();
+        if (!Maison.est(adresse)) return;
+        retenirHote();
+        retenirGeneration();
     }
 
     /** Les numéros d'appareils et de sons n'ont de sens que pour un boîtier. Un appareil ignoré l'est par son nom jusqu'à ce qu'on le retrouve. */

@@ -33,6 +33,8 @@ public class MiseEnRouteActivity extends Ecran {
     private Recherche recherche;
     private String adresse, choisi = "";
     private int tour;
+    /** Proposer une sauvegarde : une fois, pas à chaque « Actualiser ». */
+    private boolean propose;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -158,6 +160,10 @@ public class MiseEnRouteActivity extends Ecran {
                 memoire.relier(t.adresse, Maison.reclamer(t, nom));
                 adresse = t.adresse;
             }
+            if (!propose) return () -> {
+                propose = true;
+                Sauvegarde.proposer(this, this::connecte);
+            };
             JSONObject o = Serveur.demander(adresse, memoire.jeton(), "GET", "/api/maison/wifi", null);
             return () -> choix(o.optJSONArray("liste"), o.isNull("erreur") ? null : o.optString("erreur"));
         }, e -> {

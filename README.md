@@ -57,6 +57,7 @@ Tout est expliqué pas à pas dans le mode d'emploi du boîtier :
 - **Plusieurs téléphones**, avec un boîtier : « J'ai vu » arrête aussi les autres, si tu es au même endroit que le son.
 - **Maison ou dehors** : loin de la maison, un son ordinaire arrive en simple notification. Une alarme sonne toujours. Dans le doute, l'alerte est complète.
 - **Ajouter un téléphone** : un QR code sur un téléphone déjà relié, puis un accord dans « Gérer la maison ».
+- **Une sauvegarde du boîtier**, sur les téléphones qui gèrent la maison : elle se fait toute seule, et se remet sur un autre boîtier en cas de panne. Les autres téléphones n'ont rien à refaire.
 - **Pas de silence trompeur** : l'appli prévient si le micro, un appareil ou le boîtier ne répond plus.
 - **Mises à jour** : l'appli prévient quand une nouvelle version existe, et dit ce qui change. Rien ne s'installe tout seul.
 - **Lisible** : gros textes, contrastes forts, mode sombre, et l'appli suit la taille de texte du téléphone.
@@ -91,6 +92,7 @@ Empreinte SHA-256 du certificat de signature, à comparer avec `apksigner verify
 - **Le son ne quitte jamais le téléphone.** Il est analysé sur place, environ une seconde à la fois, puis oublié. Rien n'est enregistré.
 - Seule, l'appli n'envoie rien sur toi ni sur tes sons. Avec un boîtier, elle lui envoie le nom du téléphone, le nom du son reconnu (« Sonnette »), l'état de l'écoute, tes « J'ai vu », et si tu es en Wi-Fi ou en réseau mobile. Jamais de son, jamais de position. Pour savoir si tu es à la maison, le serveur compare les connexions internet des téléphones, sans les enregistrer (seulement avec un serveur en ligne).
 - Avec un relais, les messages entre les téléphones et le boîtier passent par internet, chiffrés : le relais ne peut pas les lire. Il voit les adresses internet, les heures de connexion et la taille des messages.
+- La sauvegarde du boîtier est chiffrée et reste sur le téléphone : elle ne part ni chez Google, ni sur un nouveau téléphone. Le mot de passe du Wi-Fi n'y est pas. Elle n'est envoyée qu'à un boîtier neuf, quand tu le demandes.
 - Une fois par jour, elle demande à GitHub le numéro de la dernière version. GitHub voit l'adresse internet du téléphone. Cela se coupe dans les réglages.
 - À part cela, elle ne parle qu'au boîtier, au relais ou au serveur que tu as choisis. Aucune adresse n'est fournie par défaut.
 

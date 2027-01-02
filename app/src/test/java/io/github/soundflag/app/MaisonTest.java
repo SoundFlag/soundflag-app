@@ -113,6 +113,11 @@ public class MaisonTest {
     }
 
     private void relier() throws Exception {
+        Activity a = relierSansFinir();
+        attendre(a::isFinishing);
+    }
+
+    private Activity relierSansFinir() throws Exception {
         Activity a = Robolectric.buildActivity(MaisonActivity.class).setup().get();
         EditText h = trouver(a.getWindow().getDecorView(), EditText.class, "192.168.1.20:8080");
         h.setText("8.8.8.8:80");
@@ -121,9 +126,11 @@ public class MaisonTest {
         h.setText("127.0.0.1:" + port);
         toucher(a, "Essayer cette adresse");
         attendre(() -> textes(a).contains("Relier ce boîtier"));
+        String avant = m.adresse();
         toucher(a, "Relier ce boîtier");
-        attendre(a::isFinishing);
+        attendre(() -> m.adresse() != null && !m.adresse().equals(avant));
         assertTrue(m.maison() && m.jeton() != null && m.adresse().startsWith("maison://"));
+        return a;
     }
 
     /** Le boîtier demande une appli plus récente : ce téléphone l'apprend, et celui qui gère voit lequel est en retard. */
@@ -366,6 +373,148 @@ public class MaisonTest {
         attendre(() -> textes(a).contains("C'est prêt"));
         assertEquals(hote(), c.getSharedPreferences("alerte", 0).getString("hote", null));
         for (Object v : c.getSharedPreferences("alerte", 0).getAll().values()) assertFalse("mot de passe jamais gardé", v.toString().contains("bon mot"));
+    }
+
+    /** Un autre boîtier, tout neuf. L'ancien reste rangé dans « base » d'avant. */
+    private File autreBoitier() throws Exception {
+        File avant = base;
+        boitier.destroy();
+        boitier.waitFor();
+        base = File.createTempFile("maison", ".db");
+        lancer(programme);
+        return avant;
+    }
+
+    private static android.app.Dialog dialogue() { return org.robolectric.shadows.ShadowDialog.getLatestDialog(); }
+
+    private JSONObject maison() throws Exception { return Serveur.demander(m.adresse(), m.jeton(), "GET", "/api/maison", null); }
+
+    /** La sauvegarde se garde et se refait toute seule, puis se remet sur un boîtier neuf. L'ancien, rebranché, ne trompe plus. */
+    @Test(timeout = 90000)
+    public void sauvegarde() throws Exception {
+        relier();
+        ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class).create().startCommand(0, 1);
+        attendre(() -> Sauvegarde.actuelle(m) != null);
+        String adresse = m.adresse(), jeton = m.jeton(), etat = Sauvegarde.actuelle(m).etat;
+        Serveur.demander(adresse, jeton, "POST", "/api/maison/renommer", new JSONObject().put("id", maison().getLong("moi")).put("nom", "Cuisine"));
+        attendre(() -> !Sauvegarde.actuelle(m).etat.equals(etat));
+        ActivityController<GererActivity> g = Robolectric.buildActivity(GererActivity.class).setup();
+        attendre(() -> textes(g.get()).contains("Faite le "));
+        long date = Sauvegarde.actuelle(m).date;
+        toucher(g.get(), "Sauvegarder");
+        attendre(() -> Sauvegarde.actuelle(m).date > date);
+        toucher(g.get(), "Remettre une sauvegarde");
+        assertTrue(textes(dialogue().getWindow().getDecorView()).contains("Branche-le, puis touche"));
+        dialogue().dismiss();
+        g.stop();
+        for (Object v : c.getSharedPreferences("alerte", 0).getAll().values()) assertFalse("fermée", v.toString().contains("Cuisine") && v.toString().contains(adresse));
+
+        File ancien = autreBoitier();
+        android.app.Dialog avant = dialogue();
+        Activity a = relierSansFinir();
+        attendre(() -> dialogue() != avant);
+        assertNotEquals(adresse, m.adresse());
+        assertEquals(1, Sauvegarde.autres(m).size());
+        confirmer("Remettre");
+        attendre(a::isFinishing);
+        assertEquals(adresse, m.adresse());
+        assertEquals(jeton, m.jeton());
+        service.startCommand(0, 2);
+        attendre(() -> EcouteService.BIEN.equals(EcouteService.etat) && m.gerant());
+        assertTrue(maison().toString().contains("Cuisine"));
+        assertEquals(1, Maison.generation(adresse, jeton));
+        attendre(() -> c.getSharedPreferences("alerte", 0).getLong("generation", 0) == 1);
+        attendre(() -> Sauvegarde.actuelle(m) != null && Sauvegarde.actuelle(m).generation == 1 && Sauvegarde.autres(m).isEmpty());
+        // Remis, il fait encore entendre les alertes, même à un téléphone qui en avait déjà reçu de l'ancien.
+        service.withIntent(new Intent().setAction(EcouteService.ESSAI).putExtra("cle", "sonnette")).startCommand(0, 3);
+        attendre(() -> EcouteService.actives.size() == 1);
+        service.withIntent(new Intent().setAction(EcouteService.VU)).startCommand(0, 4);
+
+        boitier.destroy();
+        boitier.waitFor();
+        base = ancien;
+        lancer(programme);
+        assertFalse("l'ancien boîtier n'est plus le bon", Maison.estA(hote(), adresse, jeton));
+        // Retiré par un autre : il ne garde pas la sauvegarde.
+        java.lang.reflect.Method recevoir = EcouteService.class.getDeclaredMethod("recevoir", JSONObject.class);
+        recevoir.setAccessible(true);
+        recevoir.invoke(service.get(), new JSONObject("{\"type\":\"sauvegarde\",\"etat\":\"\"}"));
+        assertNull(Sauvegarde.actuelle(m));
+        service.destroy();
+    }
+
+    /** Un boîtier qui n'est pas neuf refuse, et ce téléphone garde le sien. */
+    @Test(timeout = 60000)
+    public void sauvegardeRefusee() throws Exception {
+        relier();
+        Sauvegarde.prendre(m, m.adresse(), m.jeton());
+        Sauvegarde s = Sauvegarde.actuelle(m);
+        autreBoitier();
+        relierSansFinir();
+        String neuve = m.adresse();
+        attendre(() -> dialogue() != null);
+        JSONObject i = Serveur.demander(m.adresse(), m.jeton(), "POST", "/api/invitation", new JSONObject());
+        Serveur.demander(m.adresse(), Uri.parse(i.getString("lien")).getQueryParameter("invitation"), "POST", "/api/demandes", new JSONObject().put("nom", "B"));
+        Serveur.demander(m.adresse(), m.jeton(), "POST", "/api/maison/accepter", new JSONObject().put("id", maison().getJSONArray("demandes").getJSONObject(0).getLong("id")));
+        try { s.remettre(m); fail(); } catch (Serveur.Refus e) { assertEquals(409, e.code); }
+        assertEquals(neuve, m.adresse());
+        android.app.Dialog avant = dialogue();
+        confirmer("Remettre");
+        attendre(() -> dialogue() != avant && textes(dialogue().getWindow().getDecorView()).contains("d'autres téléphones"));
+        assertEquals("elle reste pour plus tard", 1, Sauvegarde.autres(m).size());
+    }
+
+    /** Ancien boîtier : rien ne casse, l'appli le dit. SOUNDFLAG_04 : son programme. */
+    @Test(timeout = 60000)
+    public void boitierSansSauvegarde() throws Exception {
+        Assume.assumeTrue("programme 0.4 absent", System.getenv("SOUNDFLAG_04") != null);
+        boitier.destroy();
+        boitier.waitFor();
+        File d = java.nio.file.Files.createTempDirectory("sf").toFile(), p = new File(d, "versions/0.4/serveur/soundflag.exe");
+        p.getParentFile().mkdirs();
+        java.nio.file.Files.copy(new File(System.getenv("SOUNDFLAG_04")).toPath(), p.toPath());
+        ecrire(new File(d, "versions/0.4/version"), "0.4\n");
+        ecrire(new File(d, "socle"), "1\n");
+        plus = java.util.Map.of("MAJ", new File(d, "maj").getPath(), "MAJ_ETAT", new File(d, "etat.json").getPath());
+        lancer(p);
+        relier();
+        ServiceController<EcouteService> service = Robolectric.buildService(EcouteService.class).create().startCommand(0, 1);
+        attendre(() -> EcouteService.BIEN.equals(EcouteService.etat) && m.gerant());
+        ActivityController<GererActivity> g = Robolectric.buildActivity(GererActivity.class).setup();
+        attendre(() -> textes(g.get()).contains("ne sait pas encore faire de sauvegarde"));
+        assertTrue(textes(g.get()).contains("tout seul, la nuit"));
+        assertNull(Sauvegarde.actuelle(m));
+        g.stop();
+        service.destroy();
+        boitier.destroy();
+        boitier.waitFor();
+        try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.walk(d.toPath())) { s.sorted(java.util.Comparator.reverseOrder()).forEach(x -> x.toFile().delete()); }
+    }
+
+    /** Boîtier neuf encore sans Wi-Fi : la sauvegarde d'abord, puis le Wi-Fi, redemandé. */
+    @Test(timeout = 90000)
+    public void sauvegardeALaMiseEnRoute() throws Exception {
+        relier();
+        String adresse = m.adresse();
+        Sauvegarde.prendre(m, adresse, m.jeton());
+        wifi = true;
+        autreBoitier();
+        Maison.portail = hote();
+        try {
+            MiseEnRouteActivity a = Robolectric.buildActivity(MiseEnRouteActivity.class).setup().get();
+            attendre(() -> new File(base.getPath() + ".nm").exists() && lire().contains("\"actif\":\"soundflag-ici\""));
+            a.connecte();
+            attendre(() -> dialogue() != null);
+            confirmer("Remettre");
+            attendre(() -> textes(a).contains("Maison:Léa"));
+            assertEquals(adresse, m.adresse());
+            toucher(a, "Maison:Léa");
+            champ(a).setText("bon mot de passe");
+            toucher(a, "Relier le boîtier");
+            attendre(() -> lire().contains("\"actif\":\"soundflag-maison\""));
+        } finally {
+            Maison.portail = "http://10.42.0.1:8080";
+        }
     }
 
     private static final String CODE = "code-du-relais-pour-essais";

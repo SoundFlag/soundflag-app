@@ -183,7 +183,7 @@ public class ReglagesActivity extends Ecran {
                 c.addView(note("Le boîtier a été remis à zéro, ou sa carte réécrite ? Il faut le relier à nouveau."), large(12));
                 c.addView(pilule("Relier à nouveau", R.color.creux, R.color.encre, 17, () -> startActivity(new Intent(this, MaisonActivity.class))), large(6));
             }
-            c.addView(pilule("Déconnecter ce téléphone", R.color.creux, R.color.danger, 17, () -> new AlertDialog.Builder(this).setMessage(memoire.ecouteIci() ? "Ce téléphone ne recevra plus les alertes des autres. Il continuera d'écouter seul." : "Ce téléphone ne recevra plus aucune alerte.")
+            c.addView(pilule("Déconnecter ce téléphone", R.color.creux, R.color.danger, 17, () -> new AlertDialog.Builder(this).setMessage((memoire.ecouteIci() ? "Ce téléphone ne recevra plus les alertes des autres. Il continuera d'écouter seul." : "Ce téléphone ne recevra plus aucune alerte.") + (memoire.gerant() ? "\n\nIl oubliera aussi la sauvegarde de ce boîtier. Pour passer à un autre boîtier, ne déconnecte pas : touche plutôt « Ajouter un boîtier »." : ""))
                 .setPositiveButton("Déconnecter", (d, i) -> deconnecter()).setNegativeButton("Annuler", null).show()), large(12));
         }
     }
@@ -334,6 +334,7 @@ public class ReglagesActivity extends Ecran {
         new Thread(() -> {
             try {
                 Serveur.demander(a, j, "DELETE", "/api/moi", null);
+                Sauvegarde.oublier(memoire, a, j);
             } catch (IOException | RuntimeException e) {
                 // serveur injoignable : à retirer depuis la page de gestion
             }

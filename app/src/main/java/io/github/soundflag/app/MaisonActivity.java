@@ -154,7 +154,7 @@ public class MaisonActivity extends Ecran {
             runOnUiThread(() -> {
                 occupe = false;
                 if (fin != null) etat.setText(fin);
-                else commencer();
+                else Sauvegarde.proposer(this, this::commencer);
             });
         }).start();
     }

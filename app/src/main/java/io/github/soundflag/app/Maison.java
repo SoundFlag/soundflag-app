@@ -44,6 +44,8 @@ import org.json.JSONObject;
 final class Maison {
     private static final String DEBUT = "maison://";
     private static final Map<String, String> HOTES = new ConcurrentHashMap<>(), RELAIS = new ConcurrentHashMap<>(), SESSIONS = new ConcurrentHashMap<>();
+    /** Combien de fois cette maison a été remise sur un boîtier : un ancien, rebranché, en sait moins et ne trompe pas. */
+    private static final Map<String, Long> GENERATIONS = new ConcurrentHashMap<>();
     /** Boîtiers joints en ce moment par le relais, pas en direct. */
     private static final java.util.Set<String> LOIN = ConcurrentHashMap.newKeySet();
     private static final SecureRandom HASARD = new SecureRandom();
@@ -91,6 +93,24 @@ final class Maison {
 
     static boolean parRelais(String adresse) {
         return adresse != null && LOIN.contains(adresse);
+    }
+
+    static long generation(String adresse, String secret) {
+        return GENERATIONS.getOrDefault(adresse + " " + secret, 0L);
+    }
+
+    /** Elle ne fait que monter. */
+    static void generation(String adresse, String secret, long g) {
+        if (g > 0) GENERATIONS.merge(adresse + " " + secret, g, Math::max);
+    }
+
+    /** Ce que le boîtier garde d'un secret. */
+    static String empreinte(String secret) {
+        try {
+            return hexa(sha(secret.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** « https://relais.exemple.org/b/… », ou null si ce n'en est pas un. */
@@ -323,7 +343,7 @@ final class Maison {
             cle = k.doFinal("soundflag coffre 1".getBytes(StandardCharsets.UTF_8));
             String s = SESSIONS.get(adresse);
             String m = sceller(cle, "demande:" + n, new JSONObject().put("s", s == null ? "" : s).put("q", quoi).put("c", c).put("r", Serveur.reseau())
-                    .put("v", BuildConfig.VERSION_CODE).put("h", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000).toString());
+                    .put("v", BuildConfig.VERSION_CODE).put("g", generation(adresse, secret)).put("h", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000).toString());
             iv = m.substring(0, 16);
             corps = new JSONObject().put("a", n).put("m", m).toString();
         }
@@ -412,6 +432,7 @@ final class Maison {
                     JSONObject r = lettre.ouvrir(adresse, lire(k, 200));
                     k.disconnect();
                     if (r == null) continue;
+                    suivre(r);
                     reponse = r.optJSONObject("o");
                     return r.getInt("code");
                 }
@@ -424,7 +445,21 @@ final class Maison {
         @Override
         public String ligne() throws IOException {
             String l = lignes == null ? null : lignes.readLine();
-            return l == null ? null : lettre.ligne(l);
+            if (l == null) return null;
+            l = lettre.ligne(l);
+            if (lettre.lignes == 1) try {
+                suivre(new JSONObject(l));
+            } catch (JSONException e) {
+                throw new IOException("Message illisible", e);
+            }
+            return l;
+        }
+
+        /** Un boîtier remplacé, puis rebranché : ce n'est plus lui qu'il faut écouter. */
+        private void suivre(JSONObject o) throws IOException {
+            long g = o.optLong("g");
+            if (g < generation(adresse, secret)) throw new IOException("Ancien boîtier");
+            generation(adresse, secret, g);
         }
 
         @Override

@@ -20,7 +20,7 @@ import org.json.JSONObject;
 public class GererActivity extends Ecran {
     private static final long RYTHME = 3000;
     private final Handler h = new Handler(Looper.getMainLooper());
-    private LinearLayout demandes, appareils, dehors, boitier;
+    private LinearLayout demandes, appareils, dehors, sauvegarde, boitier;
     /** Version du boîtier publiée. null : pas encore su. */
     private MajBoitier maj;
     private static final int RELAIS_NEUF = 1, RELAIS_CHANGE = 2;
@@ -46,6 +46,8 @@ public class GererActivity extends Ecran {
         appareils = carte();
         dehors = colonne();
         page.addView(dehors);
+        sauvegarde = colonne();
+        page.addView(sauvegarde);
         boitier = colonne();
         page.addView(boitier);
     }
@@ -135,6 +137,8 @@ public class GererActivity extends Ecran {
         JSONArray l = o.getJSONArray("appareils"), d = o.getJSONArray("demandes");
         long moi = o.getLong("moi");
         StringBuilder cle = new StringBuilder(d.toString()).append(o.opt("relais")).append(o.opt("boitier")).append(envoi).append(maj == null ? null : maj.version).append(chercheRatee).append(o.opt("appli"));
+        Sauvegarde s = suivreSauvegarde(o.optString("sauvegarde"));
+        cle.append(o.has("sauvegarde")).append(s == null ? 0 : s.date);
         for (int i = 0; i < l.length(); i++) cle.append(l.getJSONObject(i).getString("nom")).append(l.getJSONObject(i).getLong("id")).append(etatDe(l.getJSONObject(i), moi)).append('\n');
         if (cle.toString().equals(affiche)) return; // ne pas bouger sous le doigt
         affiche = cle.toString();
@@ -173,8 +177,61 @@ public class GererActivity extends Ecran {
         }
         dehors.removeAllViews();
         if (o.has("relais")) montrerRelais(o.optJSONObject("relais")); // absent : boîtier d'avant les relais
+        sauvegarde.removeAllViews();
+        montrerSauvegarde(s, o.has("sauvegarde"), telephones == 1);
         boitier.removeAllViews();
         montrerBoitier(o.optJSONObject("boitier"));
+    }
+
+    /** Celle du boîtier. En retard sur ses réglages : ce téléphone la reprend. etat : vide pour un boîtier qui ne sait pas en faire. */
+    private Sauvegarde suivreSauvegarde(String etat) {
+        Sauvegarde s = Sauvegarde.actuelle(memoire);
+        String a = memoire.adresse(), j = memoire.jeton();
+        if (!etat.isEmpty() && (s == null || !s.etat.equals(etat))) new Thread(() -> sauver(a, j)).start();
+        return s;
+    }
+
+    /** Sans gêner la suite : une mise à jour n'attend pas une sauvegarde. */
+    private boolean sauver(String a, String j) {
+        try {
+            Sauvegarde.prendre(memoire, a, j);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private void montrerSauvegarde(Sauvegarde s, boolean sait, boolean seul) {
+        TextView t = texte("Sauvegarde", 16, R.color.encre, true);
+        t.setPadding(dp(4), dp(18), 0, dp(6));
+        sauvegarde.addView(t);
+        LinearLayout c = colonne();
+        c.setBackground(forme(this, getColor(R.color.carte), 22));
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        sauvegarde.addView(c, large(0));
+        if (!sait) {
+            c.addView(note("Ce boîtier ne sait pas encore faire de sauvegarde. Mets-le d'abord à jour."));
+            return;
+        }
+        c.addView(texte(s == null ? "Pas encore faite" : "Faite le " + s.quand(), 17, R.color.encre, true));
+        c.addView(note("Ce téléphone la garde, et la refait tout seul quand un réglage change. Si le boîtier tombe en panne, tu la remets sur un autre. Le mot de passe du Wi-Fi n'y est pas."));
+        c.addView(pilule("Sauvegarder", R.color.creux, R.color.encre, 17, () -> {
+            String a = memoire.adresse(), j = memoire.jeton();
+            new Thread(() -> {
+                boolean fait = sauver(a, j);
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    android.widget.Toast.makeText(this, fait ? "Sauvegarde faite" : "Le boîtier ne répond pas. L'ancienne sauvegarde reste.", android.widget.Toast.LENGTH_LONG).show();
+                    if (visible) demander("GET", "/api/maison", null);
+                });
+            }).start();
+        }), large(10));
+        c.addView(pilule("Remettre une sauvegarde", R.color.creux, R.color.encre, 17, () -> {
+            if (seul && !Sauvegarde.autres(memoire).isEmpty()) Sauvegarde.proposer(this, this::commencer);
+            else new AlertDialog.Builder(this).setTitle("Remettre une sauvegarde")
+                    .setMessage("Une sauvegarde se remet sur un boîtier neuf. Branche-le, puis touche « Ajouter un boîtier » : ce téléphone te la proposera.\n\nLes autres téléphones n'auront rien à refaire.")
+                    .setNegativeButton("Plus tard", null).setPositiveButton("Ajouter un boîtier", (d, i) -> startActivity(new Intent(this, MaisonActivity.class))).show();
+        }), large(8));
     }
 
     /** b : null pour un boîtier d'avant les mises à jour par l'appli. */
@@ -226,6 +283,7 @@ public class GererActivity extends Ecran {
         new Thread(() -> {
             String erreur = null;
             try {
+                sauver(a, j);
                 MajBoitier.lancer(a, j, seul);
             } catch (Serveur.Refus e) {
                 erreur = e.getMessage();

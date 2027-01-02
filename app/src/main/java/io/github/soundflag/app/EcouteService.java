@@ -511,7 +511,12 @@ public class EcouteService extends Service {
             if ("debut".equals(type)) {
                 memoire.depuis(o.getLong("dernier"));
                 memoire.option("gerant", o.optBoolean("gerant"));
+                if (Maison.est(adresse)) {
+                    memoire.retenirGeneration();
+                    if (!memoire.gerant()) Sauvegarde.oublier(memoire, adresse, jeton);
+                }
             }
+            else if ("sauvegarde".equals(type)) sauvegarder(o.getString("etat"));
             else if ("appli".equals(type)) appliVoulue(o.getInt("voulue"));
             else if ("relais".equals(type)) memoire.relais(o.isNull("hote") ? null : Maison.verifierRelais(o.getString("hote")));
             else if ("boitiers".equals(type)) montrerBoitiers(o.getJSONArray("liste"));
@@ -541,6 +546,20 @@ public class EcouteService extends Service {
         } catch (JSONException | NumberFormatException e) {
             // message d'une version plus récente du serveur : ignoré
         }
+    }
+
+    /** Les réglages du boîtier ont changé : ce téléphone refait sa copie, sans rien demander. Vide : il ne gère plus cette maison. */
+    private void sauvegarder(String etat) {
+        String a = adresse, j = jeton;
+        Sauvegarde s = Sauvegarde.actuelle(memoire);
+        if (etat.isEmpty()) Sauvegarde.oublier(memoire, a, j);
+        else if (s == null || !s.etat.equals(etat)) new Thread(() -> {
+            try {
+                Sauvegarde.prendre(memoire, a, j);
+            } catch (IOException | RuntimeException e) {
+                // le boîtier le redira à la prochaine liaison
+            }
+        }, "sauvegarde").start();
     }
 
     /** Le boîtier aura bientôt besoin d'une appli plus récente : sans elle, ce téléphone ne recevrait plus rien. */
