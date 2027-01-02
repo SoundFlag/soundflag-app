@@ -352,6 +352,7 @@ final class Maison {
         private final int silence;
         private volatile HttpURLConnection c;
         private volatile boolean ferme;
+        private boolean direct;
         private Lettre lettre;
         private BufferedReader lignes;
         JSONObject reponse;
@@ -368,7 +369,7 @@ final class Maison {
         @Override
         public int code() throws IOException {
             String relais = relais(adresse);
-            if (relais == null) return essayer(hote(adresse), false);
+            if (relais == null || direct) return essayer(hote(adresse), false);
             if (quoi.startsWith("GET /api/fil")) {
                 boolean loin = !estIci(adresse, secret);
                 int code = essayer(loin ? relais : hote(adresse), loin);
@@ -436,7 +437,13 @@ final class Maison {
     }
 
     static JSONObject demander(String adresse, String secret, String methode, String chemin, JSONObject corps) throws IOException {
+        return demander(adresse, secret, methode, chemin, corps, false);
+    }
+
+    /** direct : jamais par le relais, qui refuse les gros messages. */
+    static JSONObject demander(String adresse, String secret, String methode, String chemin, JSONObject corps, boolean direct) throws IOException {
         Flux f = new Flux(adresse, secret, methode + " " + chemin, corps == null ? new JSONObject() : corps, 15_000);
+        f.direct = direct;
         try {
             int code = f.code();
             if (code == 200 && f.reponse != null) return f.reponse;

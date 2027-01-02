@@ -244,6 +244,33 @@ public class MaisonTest {
         mettreAJour(new File(System.getenv("SOUNDFLAG_ANCIEN")));
     }
 
+    /** Passe tout au boîtier, sauf une connexion sur sept. */
+    private java.net.ServerSocket mauvaisWifi(java.util.concurrent.atomic.AtomicInteger coupures) throws Exception {
+        java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress());
+        int vers = port;
+        Thread t = new Thread(() -> {
+            for (int n = 1; !s.isClosed(); n++) try {
+                java.net.Socket k = s.accept();
+                int i = n;
+                Thread x = new Thread(() -> {
+                    try (k; java.net.Socket b = new java.net.Socket("127.0.0.1", vers)) {
+                        if (i % 14 == 7) { coupures.incrementAndGet(); return; }
+                        Thread aller = new Thread(() -> { try { k.getInputStream().transferTo(b.getOutputStream()); } catch (java.io.IOException e) { /* fini */ } });
+                        aller.setDaemon(true);
+                        aller.start();
+                        if (i % 14 == 0) { b.getInputStream().read(); coupures.incrementAndGet(); return; }
+                        b.getInputStream().transferTo(k.getOutputStream());
+                    } catch (java.io.IOException e) { /* fini */ }
+                });
+                x.setDaemon(true);
+                x.start();
+            } catch (java.io.IOException e) { return; }
+        });
+        t.setDaemon(true);
+        t.start();
+        return s;
+    }
+
     /** Donne le fichier s'il existe, comme le ferait GitHub. */
     private static java.net.ServerSocket publier(File f) throws Exception {
         java.net.ServerSocket s = new java.net.ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress());
@@ -312,9 +339,22 @@ public class MaisonTest {
                 assertFalse(recu.exists());
             }
             attendre(() -> boutons(g.get().getWindow().getDecorView(), "Mettre à jour le boîtier").size() == 1);
-            toucher(g.get(), "Mettre à jour le boîtier");
-            confirmer("Mettre à jour");
-            attendre(recu::exists);
+            // Mauvais Wi-Fi : une connexion sur sept tombe, tantôt avant le boîtier, tantôt en perdant sa réponse.
+            java.util.concurrent.atomic.AtomicInteger coupures = new java.util.concurrent.atomic.AtomicInteger();
+            MajBoitier.attente = 10;
+            try (java.net.ServerSocket mauvais = mauvaisWifi(coupures)) {
+                Maison.hote(m.adresse(), "http://127.0.0.1:" + mauvais.getLocalPort());
+                toucher(g.get(), "Mettre à jour le boîtier");
+                confirmer("Mettre à jour");
+                attendre(() -> {
+                    String t = textes(org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView());
+                    return recu.exists() || t.contains("Rien n'a changé") || t.contains("interrompu");
+                });
+            } finally {
+                Maison.hote(m.adresse(), hote());
+            }
+            assertTrue("il y a eu des coupures : " + coupures, coupures.get() > 5);
+            assertTrue(textes(org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView()), recu.exists());
             assertArrayEquals(bon, java.nio.file.Files.readAllBytes(recu.toPath()));
             ecrire(etat, "{\"etape\":\"essai\",\"version\":\"0.4\"}");
             attendre(() -> textes(g.get()).contains("Le boîtier vérifie"));

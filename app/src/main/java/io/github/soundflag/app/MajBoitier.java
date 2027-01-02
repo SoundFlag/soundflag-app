@@ -21,7 +21,8 @@ import org.json.JSONObject;
 final class MajBoitier {
     static String source = "https://github.com/SoundFlag/soundflag-box/releases/latest/download/boitier.maj";
     /** Le boîtier refuse les demandes de plus de 128 Ko, une fois chiffrées. */
-    private static final int MORCEAU = 60_000, MAX = 12 << 20, TETE = 64 << 10;
+    private static final int MORCEAU = 60_000, MAX = 12 << 20, TETE = 64 << 10, ESSAIS = 8;
+    static long attente = 1500; // entre deux essais, un peu plus à chaque fois
 
     final String version;
     /** La plus ancienne appli qui marche avec cette version du boîtier. */
@@ -67,19 +68,57 @@ final class MajBoitier {
     }
 
     /** seul : le boîtier télécharge lui-même. Sinon, ce téléphone le fait pour lui. À appeler hors du fil principal. */
-    static void lancer(String adresse, String jeton, boolean seul) throws IOException {
+    static void lancer(String adresse, String jeton, boolean seul, java.util.function.Consumer<String> dire) throws IOException {
         if (seul) {
             Serveur.demander(adresse, jeton, "POST", "/api/maison/telecharger", new JSONObject());
             return;
         }
-        byte[] paquet = telecharger(MAX);
+        dire.accept("Ce téléphone télécharge la mise à jour… Reste sur cette page.");
+        byte[] paquet;
+        try {
+            paquet = telecharger(MAX);
+        } catch (IOException e) {
+            throw new Serveur.Refus(0, "Ce téléphone n'a pas pu télécharger la mise à jour. Rien n'a changé. Vérifie son internet, puis recommence." + cause(e));
+        }
+        boolean doublon = false; // le morceau d'avant a été refusé comme un doublon
         for (int a = 0; a < paquet.length; a += MORCEAU) {
             byte[] m = Arrays.copyOfRange(paquet, a, Math.min(paquet.length, a + MORCEAU));
+            int fait = (int) (100L * a / paquet.length);
+            dire.accept("Envoi au boîtier : " + fait + " %. Reste sur cette page.");
             try {
-                Serveur.demander(adresse, jeton, "POST", "/api/maison/maj", new JSONObject().put("a", a).put("total", paquet.length).put("m", Base64.getEncoder().encodeToString(m)));
+                envoyer(adresse, jeton, new JSONObject().put("a", a).put("total", paquet.length).put("m", Base64.getEncoder().encodeToString(m)));
+                doublon = false;
             } catch (JSONException e) {
                 throw new IllegalStateException(e);
+            } catch (Serveur.Refus e) {
+                // Déjà reçu : sa réponse s'était perdue, et il a été renvoyé, par nous ou par Android. S'il manquait vraiment, le suivant est refusé aussi.
+                if (a == 0 || doublon || !String.valueOf(e.getMessage()).startsWith("Envoi interrompu")) throw e;
+                doublon = true;
+            } catch (IOException e) {
+                throw new Serveur.Refus(0, (a == 0 ? "Ce téléphone n'arrive pas à parler au boîtier en direct. Vérifie qu'il est sur le Wi-Fi de la maison, sans VPN." : "L'envoi au boîtier s'est coupé à " + fait + " %. Rapproche ce téléphone et le boîtier de la box.") + " Rien n'a changé, tu peux recommencer." + cause(e));
             }
         }
+    }
+
+    /** Une petite coupure du Wi-Fi ne doit pas tout arrêter. */
+    private static void envoyer(String adresse, String jeton, JSONObject morceau) throws IOException {
+        for (int essai = 1; ; essai++) try {
+            Maison.demander(adresse, jeton, "POST", "/api/maison/maj", morceau, true);
+            return;
+        } catch (Serveur.Refus e) {
+            throw e;
+        } catch (IOException e) {
+            if (essai == ESSAIS) throw e;
+            try {
+                Thread.sleep(attente * essai);
+            } catch (InterruptedException x) {
+                throw e;
+            }
+        }
+    }
+
+    /** Pour comprendre une capture d'écran. Jamais d'adresse. */
+    private static String cause(IOException e) {
+        return "\n\n(" + e.getClass().getSimpleName() + ")";
     }
 }
