@@ -30,6 +30,7 @@ public class GererActivity extends Ecran {
     /** Pendant une mise à jour, le boîtier redémarre : jusqu'à cette heure, son silence est normal. */
     private long patience;
     private String envoi;
+    private TextView suivi;
     private TextView etat;
     private String affiche = "", lien = "";
     private boolean visible, droits;
@@ -280,7 +281,8 @@ public class GererActivity extends Ecran {
         }
         c.addView(texte(encours || envoi != null ? "Mise à jour en cours…" : neuve ? "Mise à jour " + maj.version + " prête" : maj != null ? "À jour" : "Version " + version, 17, R.color.encre, true));
         if (encours || envoi != null) {
-            c.addView(note(envoi != null ? envoi : charge ? "Le boîtier télécharge. Ne le débranche pas." : "Le boîtier vérifie que tout marche. Ne le débranche pas."));
+            suivi = note(envoi != null ? envoi : charge ? "Le boîtier télécharge. Ne le débranche pas." : "Le boîtier vérifie que tout marche. Ne le débranche pas.");
+            c.addView(suivi);
             return;
         }
         if (etape.equals("rate")) c.addView(note("⚠️ La dernière mise à jour n'a pas marché. Le boîtier a remis tout seul la version d'avant."));
@@ -303,13 +305,17 @@ public class GererActivity extends Ecran {
     private void lancerMaj(boolean seul) {
         if (envoi != null) return;
         String a = memoire.adresse(), j = memoire.jeton();
-        envoi = seul ? "Un instant…" : "Téléchargement, puis envoi au boîtier… Reste sur cette page.";
+        envoi = "Un instant…";
         demander("GET", "/api/maison", null);
         new Thread(() -> {
             String erreur = null;
             try {
                 sauver(a, j);
-                MajBoitier.lancer(a, j, seul);
+                MajBoitier.lancer(a, j, seul, t -> runOnUiThread(() -> {
+                    if (envoi == null || isDestroyed()) return;
+                    envoi = t;
+                    if (suivi != null) suivi.setText(t);
+                }));
             } catch (Serveur.Refus e) {
                 erreur = e.getMessage();
             } catch (IOException | RuntimeException e) {
